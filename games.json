@@ -1,4 +1,14 @@
 {
  "v": 1,
- "games": []
+ "games": [
+  {
+   "id": "o24wf565pxeu",
+   "name": "ללמוד עם בואי",
+   "emoji": "🎮",
+   "color": "#3b6cff",
+   "file": "games/o24wf565pxeu.html",
+   "v": 1,
+   "size": 595371
+  }
+ ]
 }
