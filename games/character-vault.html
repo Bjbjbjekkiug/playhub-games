@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>כספת דמויות</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d1b18;--mut:#7a746a;--acc:#5b45e0;--line:#e4dfd5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17161a;--card:#222127;--ink:#f1eee8;--mut:#9b958b;--acc:#8d7bff;--line:#34323a}}
+:root[data-theme=dark]{--bg:#17161a;--card:#222127;--ink:#f1eee8;--mut:#9b958b;--acc:#8d7bff;--line:#34323a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,sans-serif}
+header{padding:18px 16px 6px;max-width:900px;margin:auto}h1{margin:0;font-size:22px}
+.sub{color:var(--mut);font-size:13px}
+nav{display:flex;gap:8px;max-width:900px;margin:10px auto;padding:0 16px}
+nav button{flex:1;padding:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font:inherit;font-weight:600}
+nav button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+main{max-width:900px;margin:auto;padding:8px 16px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer}
+.card img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--line)}
+.card div{padding:8px 10px}.card b{display:block}.card small{color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600}
+.btn.g{background:transparent;color:var(--ink);border:1px solid var(--line)}.btn.d{background:#c0392b}
+.bar{display:flex;gap:8px;margin:8px 0 14px;flex-wrap:wrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+input,textarea,.body,.card b,.card small,.item b,.item small,h2{unicode-bidi:plaintext;text-align:start}
+input,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;margin:6px 0}
+textarea{min-height:200px;resize:vertical}
+.pic{width:140px;height:140px;border-radius:14px;object-fit:cover;background:var(--line);display:block}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}.row>.f{flex:1;min-width:200px}
+.chip{display:inline-flex;align-items:center;gap:5px;background:color-mix(in srgb,var(--acc) 15%,transparent);color:var(--acc);border-radius:99px;padding:1px 9px 1px 2px;font-weight:600;cursor:pointer;vertical-align:middle}
+.chip img{width:22px;height:22px;border-radius:50%;object-fit:cover}
+.body{white-space:pre-wrap;word-wrap:break-word;line-height:1.9}
+.pop{position:relative}.pop ul{position:absolute;z-index:5;left:0;right:0;top:-4px;transform:translateY(-100%);margin:0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:12px;max-height:220px;overflow:auto;box-shadow:0 6px 24px #0003}
+.pop li{display:flex;align-items:center;gap:8px;padding:8px;border-radius:8px;cursor:pointer}.pop li:hover{background:var(--line)}
+.pop li img{width:28px;height:28px;border-radius:50%;object-fit:cover}
+.item{display:flex;gap:10px;align-items:center;padding:12px;border:1px solid var(--line);background:var(--card);border-radius:12px;margin-bottom:8px;cursor:pointer}
+.item small{color:var(--mut)}.empty{color:var(--mut);text-align:center;padding:40px 0}
+.card,.item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--card);width:100%;max-width:500px;border-radius:18px 18px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+.sheet h3{margin:0 0 4px;text-align:center;unicode-bidi:plaintext}
+.sheet .btn{padding:14px}
+.big{width:100%;max-width:420px;aspect-ratio:1;object-fit:cover;border-radius:16px;display:block;margin:0 auto 12px;background:var(--line)}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:99px;display:none;font-size:14px}
+</style></head><body>
+<header><h1>🎭 כספת דמויות</h1><div class="sub" id="who">לא מחובר</div></header>
+<nav><button id="t-c" class="on">דמויות</button><button id="t-f">קבצים</button><button id="t-i">💡 רעיונות</button></nav>
+<main id="app"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><div id="msg"></div>
+<script>
+// הדבק כאן את firebaseConfig שלך (אחרי ההדבקה אפשר לשלוח את הקובץ לחברים)
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyAi-NCmnE02BKiuy62fbworjKpw56ghxzA",
+  authDomain: "series-7603e.firebaseapp.com",
+  projectId: "series-7603e",
+  storageBucket: "series-7603e.firebasestorage.app",
+  messagingSenderId: "701272346663",
+  appId: "1:701272346663:web:e06853c2a6bafbb9d8be02"
+};
+const $=s=>document.querySelector(s);
+let db=null,chars=[],files=[],tab='c',view=null,canWrite=true;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const handle=n=>n.trim().replace(/\s+/g,'_');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function toast(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display='none',2500)}
+// cropImage(file) -> Promise<dataURL | null>
+// Drag to move, slider to zoom. Returns a square JPEG, or null if cancelled.
+function cropImage(file, outSize = 420) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const V = Math.min(window.innerWidth - 32, 360);
+      const ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;direction:rtl;font-family:inherit';
+      const c = document.createElement('canvas');
+      c.width = c.height = V;
+      c.style.cssText = 'background:#222;border-radius:12px;touch-action:none';
+      const z = document.createElement('input');
+      z.type = 'range'; z.min = 1; z.max = 4; z.step = 0.01; z.value = 1;
+      z.style.width = V + 'px';
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:10px;width:' + V + 'px';
+      const mk = (txt, bg, col) => {
+        const b = document.createElement('button');
+        b.textContent = txt;
+        b.style.cssText = `flex:1;padding:12px;border:0;border-radius:12px;font-size:16px;background:${bg};color:${col}`;
+        return b;
+      };
+      const ok = mk('אישור', '#5b45e0', '#fff');
+      const no = mk('ביטול', '#fff', '#000');
+      row.append(ok, no);
+      ov.append(c, z, row);
+      document.body.appendChild(ov);
+
+      const ctx = c.getContext('2d');
+      const base = Math.max(V / img.width, V / img.height);
+      let scale = 1, ox = (V - img.width * base) / 2, oy = (V - img.height * base) / 2;
+
+      const clamp = () => {
+        const w = img.width * base * scale, h = img.height * base * scale;
+        ox = Math.min(0, Math.max(V - w, ox));
+        oy = Math.min(0, Math.max(V - h, oy));
+      };
+      const draw = () => {
+        clamp();
+        ctx.clearRect(0, 0, V, V);
+        ctx.drawImage(img, ox, oy, img.width * base * scale, img.height * base * scale);
+      };
+      draw();
+
+      z.oninput = () => {
+        const cx = (V / 2 - ox) / (base * scale), cy = (V / 2 - oy) / (base * scale);
+        scale = parseFloat(z.value);
+        ox = V / 2 - cx * base * scale;
+        oy = V / 2 - cy * base * scale;
+        draw();
+      };
+
+      let last = null;
+      c.onpointerdown = (e) => { last = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); };
+      c.onpointermove = (e) => {
+        if (!last) return;
+        ox += e.clientX - last[0]; oy += e.clientY - last[1];
+        last = [e.clientX, e.clientY];
+        draw();
+      };
+      c.onpointerup = c.onpointercancel = () => { last = null; };
+
+      const done = (v) => { ov.remove(); if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); resolve(v); };
+      no.onclick = () => done(null);
+      ok.onclick = () => {
+        const out = document.createElement('canvas');
+        out.width = out.height = outSize;
+        const k = outSize / V;
+        out.getContext('2d').drawImage(img, ox * k, oy * k, img.width * base * scale * k, img.height * base * scale * k);
+        done(out.toDataURL('image/jpeg', 0.85));
+      };
+    };
+    img.onerror = () => resolve(null);
+    img.src = typeof file === 'string' ? file : URL.createObjectURL(file);
+  });
+}
+
+function press(el,tap,long){let t,sx,sy,fired=false;const c=()=>clearTimeout(t);
+ el.addEventListener('pointerdown',e=>{fired=false;sx=e.clientX;sy=e.clientY;t=setTimeout(()=>{fired=true;if(navigator.vibrate)try{navigator.vibrate(30)}catch{}long()},500)});
+ el.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-sx)>10||Math.abs(e.clientY-sy)>10)c()});
+ el.addEventListener('pointerup',c);el.addEventListener('pointercancel',c);
+ el.addEventListener('contextmenu',e=>e.preventDefault());
+ el.addEventListener('click',()=>{if(fired){fired=false;return}tap()})}
+function sheet(title,onEdit,onDel){const o=document.createElement('div');o.className='sheet';
+ o.innerHTML='<div><h3></h3><button class="btn" id="s-e">✏️ עריכה</button><button class="btn d" id="s-d">🗑️ מחיקה</button><button class="btn g" id="s-c">ביטול</button></div>';
+ o.querySelector('h3').textContent=title;document.body.appendChild(o);
+ const x=()=>o.remove();o.onclick=e=>{if(e.target===o)x()};
+ o.querySelector('#s-c').onclick=x;o.querySelector('#s-e').onclick=()=>{x();onEdit()};o.querySelector('#s-d').onclick=()=>{x();onDel()}}
+async function delChar(id){if(confirm('למחוק את הדמות?')){try{await db.collection('characters').doc(id).delete();view=null;render()}catch(e){toast('המחיקה נכשלה')}}}
+async function delFile(id){if(confirm(files.find(f=>f.id==id)?.idea?'למחוק את הרעיון?':'למחוק את הקובץ?')){try{await db.collection('files').doc(id).delete();view=null;render()}catch(e){toast('המחיקה נכשלה')}}}
+function shrink(file){return new Promise((ok,no)=>{const i=new Image,u=URL.createObjectURL(file);i.onload=()=>{const s=Math.min(1,420/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*s;c.height=i.height*s;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82))};i.onerror=no;i.src=u})}
+function mentionsOf(text){const low=text.toLowerCase();return chars.filter(c=>low.includes('@'+handle(c.name).toLowerCase())).map(c=>c.id)}
+function render(){
+ $('#t-c').className=tab=='c'?'on':'';$('#t-f').className=tab=='f'?'on':'';$('#t-i').className=tab=='i'?'on':'';
+ const a=$('#app');
+ if(!db){setup(a);return}
+ if(tab=='c')view&&view.k=='c'?(view.edit?charForm(a):charView(a)):charList(a);else view&&view.k=='f'?fileView(a):fileList(a);
+}
+let errMsg='';
+function setup(a){
+ a.innerHTML='<div class="empty" dir="auto">'+esc(errMsg||'השרת עדיין לא מחובר.')+'</div>';
+}
+function charList(a){
+ a.innerHTML=`<div class="bar"><button class="btn" id="new">+ דמות חדשה</button></div>`+(chars.length?`<div class="grid">${chars.map(c=>`<div class="card" data-id="${c.id}"><img src="${c.photo}" alt=""><div><b>${esc(c.name)}</b><small>${esc(c.desc||'')}</small></div></div>`).join('')}</div>`:'<div class="empty">אין עדיין דמויות. בחר תמונה כדי ליצור את הראשונה.</div>');
+ $('#new').onclick=()=>{view={k:'c',d:{id:uid(),name:'',desc:'',photo:''},isNew:true,edit:true};render()};
+ a.querySelectorAll('.card').forEach(e=>{const c=chars.find(x=>x.id==e.dataset.id);
+  press(e,()=>{view={k:'c',d:{...c}};render()},()=>sheet(c.name,()=>{view={k:'c',d:{...c},edit:true};render()},()=>delChar(c.id)))});
+}
+function charView(a){
+ const d=view.d,fl=files.filter(f=>(f.mentions||[]).includes(d.id));
+ a.innerHTML=`<div class="bar"><button class="btn g" id="back">→ דמויות</button><button class="btn" id="ed">עריכה</button></div><div class="panel"><img class="big" src="${d.photo}" alt=""><h2 style="margin:0 0 6px">${esc(d.name)}</h2><div class="body">${esc(d.desc||'')}</div></div>`
+ +(fl.length?`<h3 style="margin:16px 0 8px">מוזכר בקבצים וברעיונות</h3>`+fl.map(f=>`<div class="item" data-id="${f.id}"><b>${f.idea?'💡':'📄'} ${esc(f.name)}</b></div>`).join(''):'');
+ $('#back').onclick=()=>{view=null;render()};$('#ed').onclick=()=>{view.edit=true;render()};
+ a.querySelectorAll('.item').forEach(e=>e.onclick=()=>{const f=files.find(f=>f.id==e.dataset.id);tab=f.idea?'i':'f';view={k:'f',d:{...f}};render()});
+}
+function charForm(a){
+ const d=view.d;
+ a.innerHTML=`<div class="panel"><div class="row"><div><img class="pic" id="pp" src="${d.photo||'data:image/svg+xml,'+encodeURIComponent('<svg xmlns=%22http://www.w3.org/2000/svg%22/>')}"><input type="file" id="ph" accept="image/*" style="display:none"><button class="btn g" id="pick" style="margin-top:8px;width:140px">בחר תמונה</button><button class="btn g" id="crop" style="margin-top:6px;width:140px">✂️ חיתוך</button></div>
+ <div class="f"><input id="nm" dir="auto" placeholder="שם הדמות" value="${esc(d.name)}"><textarea id="ds" dir="auto" placeholder="תאר אותם…" style="min-height:120px">${esc(d.desc||'')}</textarea></div></div>
+ <div class="bar" style="margin:10px 0 0"><button class="btn" id="save">שמור</button><button class="btn g" id="back">ביטול</button>${view.isNew?'':'<button class="btn d" id="del">מחק</button>'}</div></div>`;
+ $('#pick').onclick=()=>$('#ph').click();
+ $('#ph').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const r=await cropImage(f);if(!r)return;view.orig=f;d.photo=r;$('#pp').src=d.photo}catch{toast('לא הצלחתי לקרוא את התמונה')}};
+ $('#crop').onclick=async()=>{if(!d.photo)return toast('בחר תמונה קודם');const r=await cropImage(view.orig||d.photo);if(r){d.photo=r;$('#pp').src=r}};
+ $('#back').onclick=()=>{view=view.isNew?null:{k:'c',d:chars.find(c=>c.id==d.id)||d};render()};
+ $('#save').onclick=async()=>{d.name=$('#nm').value.trim();d.desc=$('#ds').value;if(!d.name||!d.photo)return toast('הוסף תמונה ושם');
+  if(chars.some(c=>c.id!=d.id&&handle(c.name).toLowerCase()==handle(d.name).toLowerCase()))return toast('השם כבר תפוס');
+  try{await db.collection('characters').doc(d.id).set({name:d.name,desc:d.desc,photo:d.photo,t:Date.now()});view={k:'c',d:{...d}};render()}catch(e){toast('השמירה נכשלה: '+(e.message||e.code))}};
+ const del=$('#del');if(del)del.onclick=()=>delChar(d.id);
+}
+function fileList(a){
+ const I=tab=='i',L=files.filter(f=>!!f.idea==I);
+ a.innerHTML=`<div class="bar"><button class="btn" id="new">${I?'+ רעיון חדש':'+ קובץ חדש'}</button></div>`+(L.length?L.map(f=>`<div class="item" data-id="${f.id}"><div style="flex:1"><b>${I?'💡':'📄'} ${esc(f.name)}</b><br><small>${esc((f.text||'').slice(0,90))}</small></div><div>${(f.mentions||[]).map(id=>chars.find(c=>c.id==id)).filter(Boolean).slice(0,4).map(c=>`<img src="${c.photo}" style="width:28px;height:28px;border-radius:50%;object-fit:cover;margin-inline-start:-6px;border:2px solid var(--card)">`).join('')}</div></div>`).join(''):(I?'<div class="empty">אין עדיין רעיונות. הוסף רעיון כדי לזכור מה רצית שיהיה.</div>':'<div class="empty">אין עדיין קבצים.</div>'));
+ $('#new').onclick=()=>{view={k:'f',d:{id:uid(),name:'',text:'',idea:I},edit:true,isNew:true};render()};
+ a.querySelectorAll('.item').forEach(e=>{const f=files.find(x=>x.id==e.dataset.id);
+  press(e,()=>{view={k:'f',d:{...f}};render()},()=>sheet(f.name,()=>{view={k:'f',d:{...f},edit:true};render()},()=>delFile(f.id)))});
+}
+function fileView(a){
+ const d=view.d;
+ if(!view.edit){
+  const ids=new Set(mentionsOf(d.text||''));
+  let html=esc(d.text||'');
+  [...chars].sort((x,y)=>handle(y.name).length-handle(x.name).length).forEach(c=>{
+   const re=new RegExp('@'+handle(c.name).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi');
+   html=html.replace(re,`<span class="chip" data-c="${c.id}"><img src="${c.photo}" alt="">${esc(c.name)}</span>`)});
+  a.innerHTML=`<div class="bar"><button class="btn g" id="back">${d.idea?'→ רעיונות':'→ קבצים'}</button><button class="btn" id="ed">עריכה</button></div><div class="panel"><h2 style="margin-top:0">${esc(d.name)}</h2><div class="body">${html}</div></div>`;
+  $('#back').onclick=()=>{view=null;render()};$('#ed').onclick=()=>{view.edit=true;render()};
+  a.querySelectorAll('.chip').forEach(e=>e.onclick=()=>{tab='c';view={k:'c',d:{...chars.find(c=>c.id==e.dataset.c)}};render()});
+  return}
+ a.innerHTML=`<div class="panel"><input id="fn" dir="auto" placeholder="${d.idea?'שם הרעיון':'שם הקובץ'}" value="${esc(d.name)}"><div class="pop"><ul id="ls" hidden></ul><textarea id="tx" dir="auto" placeholder="${d.idea?'מה הרעיון? איך הוא מתחבר? הקלד @ כדי לתייג דמות…':'כתוב כאן. הקלד @ כדי לתייג דמות…'}">${esc(d.text||'')}</textarea></div>
+ <div class="bar" style="margin:6px 0 0"><button class="btn" id="save">שמור</button><button class="btn g" id="back">ביטול</button>${view.isNew?'':'<button class="btn d" id="del">מחק</button>'}</div></div>`;
+ const tx=$('#tx'),ls=$('#ls');
+ function suggest(){const p=tx.selectionStart,m=/@([^\s@]*)$/.exec(tx.value.slice(0,p));
+  if(!m){ls.hidden=true;return}
+  const q=m[1].toLowerCase(),r=chars.filter(c=>handle(c.name).toLowerCase().startsWith(q)||c.name.toLowerCase().includes(q)).slice(0,8);
+  if(!r.length){ls.hidden=true;return}
+  ls.innerHTML=r.map(c=>`<li data-id="${c.id}"><img src="${c.photo}" alt="">${esc(c.name)}</li>`).join('');ls.hidden=false;
+  ls.querySelectorAll('li').forEach(li=>li.onmousedown=e=>{e.preventDefault();const c=chars.find(x=>x.id==li.dataset.id),v=tx.value;
+   tx.value=v.slice(0,p-m[0].length)+'@'+handle(c.name)+' '+v.slice(p);const n=p-m[0].length+handle(c.name).length+2;tx.setSelectionRange(n,n);ls.hidden=true;tx.focus()})}
+ tx.oninput=suggest;tx.onclick=suggest;tx.onblur=()=>setTimeout(()=>ls.hidden=true,150);
+ $('#back').onclick=()=>{view=view.isNew?null:{k:'f',d:files.find(f=>f.id==d.id)};render()};
+ $('#save').onclick=async()=>{d.name=$('#fn').value.trim();d.text=tx.value;if(!d.name)return toast(d.idea?'תן שם לרעיון':'תן שם לקובץ');
+  try{await db.collection('files').doc(d.id).set({name:d.name,text:d.text,mentions:mentionsOf(d.text),idea:!!d.idea,t:Date.now()});view={k:'f',d:{...d}};render()}catch(e){toast('השמירה נכשלה: '+(e.message||e.code))}};
+ const del=$('#del');if(del)del.onclick=()=>delFile(d.id);
+}
+$('#t-c').onclick=()=>{tab='c';view=null;render()};$('#t-f').onclick=()=>{tab='f';view=null;render()};$('#t-i').onclick=()=>{tab='i';view=null;render()};
+const list=s=>s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));
+function start(cfg){
+ try{firebase.initializeApp(cfg);db=firebase.firestore()}catch(e){db=null;errMsg=typeof firebase=='undefined'?'ספריית Firebase לא נטענה. פתח את הקובץ ב-Chrome ולא בתוך אפליקציית Claude.':'שגיאת התחברות: '+(e.message||e);render();return}
+ $('#who').textContent='כספת משותפת · כל מי שפותח את הקובץ רואה עדכונים בזמן אמת';
+ const editing=()=>view&&(view.edit||view.k=='c'&&tab=='c')&&document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName);
+ db.collection('characters').onSnapshot(s=>{chars=list(s);if(!editing())render()},e=>toast('שגיאת סנכרון – בדוק את ה-Rules'));
+ db.collection('files').onSnapshot(s=>{files=list(s);if(!editing())render()},e=>toast('שגיאת סנכרון – בדוק את ה-Rules'));
+ render();
+}
+let cfg=FIREBASE_CONFIG;
+if(!cfg.projectId){try{cfg=JSON.parse(localStorage.getItem('fbcfg')||'{}')}catch{cfg={}}}
+if(cfg&&cfg.projectId)start(cfg);else render();
+</script>
+<script id="phsync">
+(function(){
+var GID='vault';
+function b64(s){return btoa(unescape(encodeURIComponent(s)));}
+function J(k,d){try{var v=localStorage.getItem(k);if(v==null)return d;var o=JSON.parse(v);return o==null?d:o;}catch(e){return d;}}
+function N(x){x=+x;return isFinite(x)?x:0;}
+function collect(){
+
+  var c=(typeof chars!=='undefined'&&chars)?chars.length:0,f=(typeof files!=='undefined'&&files)?files:[];
+  var id=f.filter(function(x){return x.idea;}).length;
+  return {s:[c+' דמויות',(f.length-id)+' קבצים',id+' רעיונות'],a:[]};
+
+}
+function build(){
+  var o;try{o=collect();}catch(e){o={s:['לא הצלחתי לקרוא את ההתקדמות'],a:[]};}
+  o.s=(o.s||[]).slice(0,8);o.a=(o.a||[]).slice(0,400);o.v=2;o.g=GID;o.t=Date.now();
+  return 'PH2.'+b64(JSON.stringify(o));
+}
+function mk(tag,css,txt){var e=document.createElement(tag);e.style.cssText=css;if(txt!=null)e.textContent=txt;return e;}
+var btn=mk('button','position:fixed;left:6px;bottom:calc(6px + env(safe-area-inset-bottom,0px));width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(20,24,40,.72);color:#fff;font:16px/1 sans-serif;padding:0;z-index:2147483000;opacity:.5;touch-action:none;margin:0','🔗');
+btn.setAttribute('aria-label','קוד התקדמות ל-Play Hub');
+var drag=null;
+btn.addEventListener('pointerdown',function(e){var r=btn.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,l:r.left,t:r.top,m:false};try{btn.setPointerCapture(e.pointerId);}catch(_){}});
+btn.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.m&&Math.abs(dx)+Math.abs(dy)>8)drag.m=true;if(drag.m){btn.style.left=Math.max(0,Math.min(innerWidth-34,drag.l+dx))+'px';btn.style.top=Math.max(0,Math.min(innerHeight-34,drag.t+dy))+'px';btn.style.bottom='auto';}});
+btn.addEventListener('pointerup',function(){var m=drag&&drag.m;drag=null;if(!m)openBox();});
+function openBox(){
+  var code=build();
+  var ov=mk('div','position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:2147483001;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl');
+  var bx=mk('div','background:#fff;color:#111;border-radius:16px;padding:16px;width:100%;max-width:420px;font:15px/1.4 sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)');
+  bx.appendChild(mk('div','font-weight:700;font-size:17px;margin-bottom:6px','קוד התקדמות ל-Play Hub'));
+  bx.appendChild(mk('div','color:#444;margin-bottom:10px','העתק את הקוד, פתח את Play Hub ולחץ Sync, והדבק שם.'));
+  var ta=mk('textarea','width:100%;height:110px;box-sizing:border-box;font:12px monospace;direction:ltr;border:1px solid #bbb;border-radius:8px;padding:6px');
+  ta.readOnly=true;ta.value=code;bx.appendChild(ta);
+  var row=mk('div','display:flex;gap:8px;margin-top:10px');
+  var cp=mk('button','flex:1;padding:10px;border:0;border-radius:10px;background:#3b6cff;color:#fff;font:600 15px sans-serif','העתק');
+  var cl=mk('button','flex:1;padding:10px;border:1px solid #bbb;border-radius:10px;background:#fff;color:#111;font:600 15px sans-serif','סגור');
+  cp.onclick=function(){
+    var ok=function(){cp.textContent='הועתק ✓';};
+    ta.focus();ta.select();ta.setSelectionRange(0,code.length);
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(ok,function(){try{if(document.execCommand('copy'))ok();}catch(e){}});}
+    else{try{if(document.execCommand('copy'))ok();}catch(e){}}
+  };
+  cl.onclick=function(){ov.remove();};
+  ov.addEventListener('click',function(e){if(e.target===ov)ov.remove();});
+  row.appendChild(cp);row.appendChild(cl);bx.appendChild(row);ov.appendChild(bx);document.body.appendChild(ov);
+}
+document.body.appendChild(btn);
+})();
+</script>
+</body></html>
