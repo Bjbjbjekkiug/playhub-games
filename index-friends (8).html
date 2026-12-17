@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Play Hub</title>
+<style>
+:root{
+  --bg:#eaf1ff; --card:#ffffff; --soft:#f2f5ff; --ink:#1b1b3a; --muted:#5b5f8a;
+  --line:#1b1b3a; --shadow:#1b1b3a;
+  --blue:#3b6cff; --yellow:#ffd23f; --pink:#ff6fa5; --mint:#36d6a0;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#15142b; --card:#22214a; --soft:#1a1938; --ink:#f2f0ff; --muted:#a8a6d8;
+    --line:#6d6bd0; --shadow:#07061a; color-scheme:dark; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Trebuchet MS","Avenir Next",system-ui,sans-serif;
+  padding:env(safe-area-inset-top,0px) 14px calc(96px + env(safe-area-inset-bottom,0px))}
+body.playing{overflow:hidden}
+.wrap{max-width:560px;margin:0 auto}
+h1,h2,h3,p{margin:0}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+
+.card{background:var(--card);border:2.5px solid var(--line);border-radius:16px;box-shadow:4px 4px 0 var(--shadow)}
+.btn{font-weight:700;border:2.5px solid var(--line);border-radius:12px;background:var(--yellow);color:#1b1b3a;
+  padding:9px 15px;box-shadow:3px 3px 0 var(--shadow);cursor:pointer}
+.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--shadow)}
+.btn.ghost{background:var(--card);color:var(--ink)}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.pink{background:var(--pink);color:#1b1b3a}
+.btn.sm{padding:6px 12px;font-size:.9rem}
+.btn.sq{padding:9px 0;width:44px;text-align:center}
+.btn[disabled]{opacity:.5}
+
+/* header */
+.me{display:flex;gap:12px;align-items:center;padding:16px 0 14px}
+.av{width:54px;height:54px;border-radius:50%;border:2.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:28px;flex:none;box-shadow:3px 3px 0 var(--shadow)}
+.me .who{flex:1;min-width:0}
+.me h1{font-size:1.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin:2px 0 4px}
+.bar{height:14px;border:2.5px solid var(--line);border-radius:99px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--yellow);border-right:2.5px solid var(--line)}
+.bar i.zero{border-right:0}
+.banner{background:var(--pink);color:#1b1b3a;border:2.5px solid var(--line);border-radius:12px;padding:10px 12px;font-size:.88rem;margin-bottom:14px}
+
+.sec{display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px}
+.sec h2{font-size:1.1rem}
+.empty{color:var(--muted);padding:14px 0}
+
+/* continue card */
+.cont{display:flex;gap:12px;align-items:center;padding:12px;background:var(--c)}
+.cont .ic{width:56px;height:56px;border-radius:12px;background:rgba(255,255,255,.28);border:2.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:30px;flex:none}
+.cont .t{flex:1;min-width:0;color:#1b1b3a}
+.cont h2{font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont p{font-size:.85rem}
+
+/* game grid */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.game{overflow:hidden;display:flex;flex-direction:column}
+.cover{height:92px;background:var(--c);border-bottom:2.5px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:46px;
+  background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0 10px,transparent 10px 20px)}
+.gbody{padding:10px 10px 12px;display:flex;flex-direction:column;gap:3px;flex:1}
+.gbody h3{font-size:1rem;line-height:1.2;overflow-wrap:anywhere}
+.meta{font-size:.8rem;color:var(--muted)}
+.gact{display:flex;gap:8px;margin-top:auto;padding-top:8px}
+.gact .play{flex:1}
+.addcard{border-style:dashed;background:transparent;box-shadow:none;display:flex;align-items:center;justify-content:center;min-height:170px;cursor:pointer;color:var(--muted);font-weight:700;flex-direction:column;gap:6px;font-size:.95rem}
+.addcard b{font-size:2rem;line-height:1}
+
+/* achievements */
+.ach{display:flex;gap:12px;align-items:center;padding:11px 12px;margin-bottom:10px}
+.ach .ic{width:46px;height:46px;border-radius:12px;border:2.5px solid var(--line);background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.ach.locked .ic{background:var(--soft);filter:grayscale(1);opacity:.7}
+.ach .tx{flex:1;min-width:0}
+.ach h3{font-size:.98rem}
+.ach p{font-size:.84rem;color:var(--muted)}
+.ach .xp{font-weight:700;font-size:.85rem;white-space:nowrap}
+.ach .bar{height:10px;margin-top:6px}
+.ach .bar i{background:var(--mint)}
+.sum{padding:14px;display:flex;gap:14px;align-items:center}
+.sum b{font-size:2rem;line-height:1}
+
+/* friends */
+.rank{display:flex;gap:10px;align-items:center;padding:10px 12px;margin-bottom:10px;cursor:pointer;width:100%;text-align:left;background:var(--card)}
+.rank .n{width:26px;font-weight:800;text-align:center}
+.rank .av{width:42px;height:42px;font-size:22px;box-shadow:none}
+.rank .tx{flex:1;min-width:0}
+.rank h3{font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank p{font-size:.82rem;color:var(--muted)}
+.rank.mine{background:var(--yellow);color:#1b1b3a}
+.rank.mine p{color:#3b3b66}
+.rank .xp{font-weight:800}
+.code{width:100%;min-height:84px;font:12px/1.3 ui-monospace,Menlo,Consolas,monospace;padding:10px;border:2.5px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);resize:none;word-break:break-all}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.pad{padding:14px}
+
+/* forms and sheets */
+.field{margin-bottom:14px}
+.field label,.lbl{display:block;font-weight:700;font-size:.9rem;margin-bottom:5px}
+.field input[type=text],.field input[type=url],.field textarea{width:100%;font:inherit;padding:10px 12px;border:2.5px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink)}
+.field textarea{min-height:110px;font:12px/1.3 ui-monospace,Menlo,Consolas,monospace}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.pick{width:44px;height:44px;border-radius:12px;border:2.5px solid var(--line);background:var(--card);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.pick.sel{background:var(--yellow);box-shadow:3px 3px 0 var(--shadow)}
+.sw{width:36px;height:36px;border-radius:50%;border:2.5px solid var(--line);cursor:pointer;padding:0}
+.sw.sel{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--ink)}
+.seg{display:flex;gap:8px;margin-bottom:10px}
+.seg .btn{flex:1;box-shadow:none}
+.seg .btn.on{background:var(--blue);color:#fff}
+.note{font-size:.85rem;color:var(--muted)}
+.scrim{position:fixed;inset:0;background:rgba(10,8,30,.6);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.panel{width:100%;max-width:560px;max-height:90vh;overflow:auto;background:var(--card);border:2.5px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.panel h2{font-size:1.2rem;margin-bottom:12px}
+pre{background:var(--soft);border:2.5px solid var(--line);border-radius:12px;padding:10px;font-size:11.5px;overflow:auto;margin:8px 0 12px;white-space:pre-wrap}
+.stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:2px dashed var(--line)}
+.stat:last-child{border-bottom:0}
+
+/* nav */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:2.5px solid var(--line);
+  padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:8px;justify-content:center}
+#nav button{flex:1;max-width:130px;border:2.5px solid transparent;border-radius:12px;background:transparent;padding:6px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;font-size:.76rem;font-weight:700;color:var(--muted)}
+#nav button span{font-size:22px;line-height:1.2}
+#nav button.on{background:var(--yellow);border-color:var(--line);color:#1b1b3a}
+body.playing #nav{display:none}
+
+/* player */
+#player{position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column}
+#pbar{display:flex;align-items:center;gap:10px;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;background:var(--card);border-bottom:2.5px solid var(--line)}
+#ptitle{flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pframe{flex:1;width:100%;border:0;background:#fff}
+#pbar{display:none!important}
+#player{height:100vh;height:100dvh}
+#pframe.rot{position:fixed;top:0;left:0;flex:none;transform-origin:top left}
+#toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom,0px));transform:translate(-50%,20px);opacity:0;pointer-events:none;z-index:90;
+  background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:700;font-size:.92rem;max-width:90vw;text-align:center;transition:opacity .2s,transform .2s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<nav id="nav" aria-label="Sections">
+  <button data-tab="games"><span>🎮</span>Games</button>
+  <button data-tab="awards"><span>🏆</span>Awards</button>
+  <button data-tab="friends"><span>👥</span>Friends</button>
+  <button data-tab="me"><span>⚙️</span>Me</button>
+</nav>
+<div id="sheetHost"></div>
+<div id="player" hidden>
+  <div id="pbar"><div id="ptitle"></div></div>
+  <button id="phome" type="button" aria-label="Back to hub" onclick="stopGame()" style="position:fixed;z-index:50;left:8px;top:calc(8px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;border:2px solid #1b1d3a;background:#ffd23f;font-size:18px;opacity:.85">🏠</button>
+  <iframe id="pframe" title="Game"
+    sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-downloads allow-orientation-lock"
+    allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope; microphone; camera"></iframe>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function uid(){ return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); }
+
+var KEY='playhub.v1', persistOK=true, S, tab='games', fileSet=new Set();
+var AVATARS=['🦊','🐼','🐯','🐸','🐙','🦄','🐲','🤖','👾','🚀','⚡','🎮','🐱','🐶','🦁','🐧'];
+var COLORS=['#3b6cff','#ff8a3d','#8a5cff','#1fb5a0','#ff6fa5','#ffd23f','#36d6a0','#e5484d'];
+var GAME_EMOJI=['🎮','🧱','🃏','📡','🧩','🚗','🏰','🎲','👾','🌈','⚽','🧠'];
+
+function defaults(){
+  return {
+    me:{id:uid(),name:'Player',avatar:'🦊',color:'#3b6cff'},
+    xp:0, stats:{launches:0,playSec:0,imports:0},
+    games:[], seeded:{},
+    unlocked:{}, gameAch:{}, friends:[]
+  };
+}
+function load(){
+  try{
+    var raw=localStorage.getItem(KEY);
+    if(raw){ S=JSON.parse(raw); var d=defaults(); for(var k in d){ if(S[k]==null) S[k]=d[k]; } }
+  }catch(e){ persistOK=false; }
+  if(!S) S=defaults();
+}
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){ persistOK=false; } }
+
+/* ---------- file storage (IndexedDB with in-memory fallback) ---------- */
+var DB={
+  db:null, mem:{},
+  open:function(){
+    return new Promise(function(res){
+      try{
+        var r=indexedDB.open('playhub',1);
+        r.onupgradeneeded=function(){ r.result.createObjectStore('files'); };
+        r.onsuccess=function(){ DB.db=r.result; res(); };
+        r.onerror=function(){ res(); };
+      }catch(e){ res(); }
+    });
+  },
+  tx:function(mode,fn){
+    return new Promise(function(res,rej){
+      var t=DB.db.transaction('files',mode), st=t.objectStore('files'), rq=fn(st);
+      t.oncomplete=function(){ res(rq&&rq.result); };
+      t.onerror=function(){ rej(t.error); };
+    });
+  },
+  put:function(id,blob){ if(!DB.db){ DB.mem[id]=blob; return Promise.resolve(); } return DB.tx('readwrite',function(s){ return s.put(blob,id); }); },
+  get:function(id){ if(!DB.db) return Promise.resolve(DB.mem[id]||null); return DB.tx('readonly',function(s){ return s.get(id); }); },
+  del:function(id){ if(!DB.db){ delete DB.mem[id]; return Promise.resolve(); } return DB.tx('readwrite',function(s){ return s.delete(id); }); },
+  keys:function(){ if(!DB.db) return Promise.resolve(Object.keys(DB.mem)); return DB.tx('readonly',function(s){ return s.getAllKeys(); }); }
+};
+
+/* ---------- levels and achievements ---------- */
+function lvl(xp){ return Math.floor(Math.sqrt(xp/20))+1; }
+function bounds(L){ return [20*(L-1)*(L-1),20*L*L]; }
+function countGameAch(s){ var n=0; for(var g in s.gameAch) n+=Object.keys(s.gameAch[g]).length; return n; }
+function achCount(){ return Object.keys(S.unlocked).length+countGameAch(S); }
+
+var HUB=[
+  {id:'first',icon:'🚀',title:'First launch',desc:'Play any game from the hub',xp:10,max:1,val:function(s){ return s.stats.launches; }},
+  {id:'regular',icon:'🔁',title:'Regular',desc:'Launch games 10 times',xp:25,max:10,val:function(s){ return s.stats.launches; }},
+  {id:'explorer',icon:'🧭',title:'Explorer',desc:'Play 3 different games',xp:30,max:3,val:function(s){ return s.games.filter(function(g){ return g.launches>0; }).length; }},
+  {id:'builder',icon:'🧱',title:'Builder',desc:'Add a game file to the hub',xp:15,max:1,val:function(s){ return s.stats.imports; }},
+  {id:'shelf',icon:'📚',title:'Full shelf',desc:'Have 5 games in your library',xp:20,max:5,val:function(s){ return s.games.length; }},
+  {id:'hour',icon:'⏱️',title:'One hour',desc:'Play for 60 minutes in total',xp:40,max:60,val:function(s){ return Math.floor(s.stats.playSec/60); }},
+  {id:'friend',icon:'🤝',title:'Better together',desc:'Add your first friend',xp:20,max:1,val:function(s){ return s.friends.length; }},
+  {id:'squad',icon:'👥',title:'Squad',desc:'Add 3 friends',xp:40,max:3,val:function(s){ return s.friends.length; }},
+  {id:'hunter',icon:'🏅',title:'Achievement hunter',desc:'Unlock an achievement inside one of your games',xp:25,max:1,val:countGameAch},
+  {id:'name',icon:'✏️',title:'Say my name',desc:'Choose your own name',xp:10,max:1,val:function(s){ return s.me.name!=='Player'?1:0; }},
+  {id:'look',icon:'🎨',title:'New look',desc:'Change your avatar',xp:10,max:1,val:function(s){ return s.me.avatar!=='🦊'?1:0; }},
+  {id:'fan',icon:'🎯',title:'Committed',desc:'Launch games 50 times',xp:40,max:50,val:function(s){ return s.stats.launches; }},
+  {id:'century',icon:'💯',title:'Hundred launches',desc:'Launch games 100 times',xp:60,max:100,val:function(s){ return s.stats.launches; }},
+  {id:'all5',icon:'🗺️',title:'Tried everything',desc:'Play 5 different games',xp:40,max:5,val:function(s){ return s.games.filter(function(g){ return g.launches>0; }).length; }},
+  {id:'hours5',icon:'⌛',title:'Five hours',desc:'Play for 5 hours in total',xp:60,max:300,val:function(s){ return Math.floor(s.stats.playSec/60); }},
+  {id:'hours20',icon:'🌙',title:'Night owl',desc:'Play for 20 hours in total',xp:120,max:1200,val:function(s){ return Math.floor(s.stats.playSec/60); }},
+  {id:'streak3',icon:'🔥',title:'Three days',desc:'Play 3 days in a row',xp:25,max:3,val:function(s){ return s.stats.streak||0; }},
+  {id:'streak7',icon:'📅',title:'Full week',desc:'Play 7 days in a row',xp:50,max:7,val:function(s){ return s.stats.streak||0; }},
+  {id:'streak30',icon:'🏔️',title:'Full month',desc:'Play 30 days in a row',xp:150,max:30,val:function(s){ return s.stats.streak||0; }},
+  {id:'quest1',icon:'📜',title:'Quest starter',desc:'Create or join a team quest',xp:15,max:1,val:function(s){ return Object.keys(s.quests||{}).length; }},
+  {id:'quest2',icon:'🎁',title:'Team player',desc:'Claim a quest reward',xp:30,max:1,val:function(s){ return Object.keys(s.quests||{}).filter(function(k){ return s.quests[k].claimed; }).length; }},
+  {id:'crowd',icon:'🎉',title:'Full party',desc:'Add 5 friends',xp:60,max:5,val:function(s){ return s.friends.length; }},
+  {id:'maker',icon:'🛠️',title:'Collector',desc:'Add 5 game files to the hub',xp:40,max:5,val:function(s){ return s.stats.imports; }},
+  {id:'ach10',icon:'🎖️',title:'Ten stars',desc:'Unlock 10 game achievements',xp:30,max:10,val:function(s){ return countGameAch(s); }},
+  {id:'ach50',icon:'👑',title:'Fifty stars',desc:'Unlock 50 game achievements',xp:80,max:50,val:function(s){ return countGameAch(s); }},
+  {id:'lv5',icon:'⭐',title:'Level 5',desc:'Reach level 5',xp:20,max:5,val:function(s){ return lvl(s.xp); }},
+  {id:'lv10',icon:'🌟',title:'Level 10',desc:'Reach level 10',xp:50,max:10,val:function(s){ return lvl(s.xp); }}
+];
+function evaluate(){
+  checkGoals();
+  HUB.forEach(function(a){
+    if(!S.unlocked[a.id] && a.val(S)>=a.max){ S.unlocked[a.id]=Date.now(); S.xp+=a.xp; toast('🏆 '+a.title+'  +'+a.xp+' XP'); }
+  });
+}
+
+/* ---------- helpers ---------- */
+function gameById(id){ for(var i=0;i<S.games.length;i++) if(S.games[i].id===id) return S.games[i]; return null; }
+
+/* ---------- owner mode + game feed (GitHub) ---------- */
+function feedRepo(){ return 'Bjbjbjekkiug/playhub-games'; } /* friends version: fixed feed */
+function ownerToken(){ return ''; } /* friends version: never owner */
+function isOwner(){ return !!ownerToken(); }
+function parseRepo(s){ s=String(s||'').trim().replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/,'').replace(/\/+$/,''); return /^[\w.-]+\/[\w.-]+$/.test(s)?s:''; }
+function fmtSize(n){ n=+n||0; return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB'; }
+function feedHtml(){
+  return ''; /* friends version: feed is built in */
+  var repo=feedRepo(), own=isOwner();
+  var h='<div class="sec"><h2>Game feed</h2></div><div class="card pad"><p class="note" style="margin-bottom:10px">'+(own?'Owner mode is on. You can add games, and choose whether to share each one with your friends.':'New games from the owner of this hub show up here by themselves.')+'</p>'+
+    '<div class="field"><label for="feedrepo">Feed (owner/repo)</label><input type="text" id="feedrepo" placeholder="yourname/playhub-games" autocapitalize="off" autocomplete="off" spellcheck="false" value="'+esc(repo)+'"></div>';
+  if(own){ h+='<p class="note" style="margin-bottom:10px">Send friends this feed name: <b>'+esc(repo||'(set it first)')+'</b></p>'; }
+  h+='<div class="row"><button class="btn blue" data-act="feed-save">Save and check</button>'+(repo?'<button class="btn ghost" data-act="feed-check">Check now</button>':'')+(own?'<button class="btn ghost" data-act="owner-off">Turn owner mode off</button>':'')+'</div><p class="note" id="feedst" style="margin-top:8px"></p></div>';
+  return h;
+}
+async function fetchFeedJson(repo){
+  try{ /* GitHub API: always fresh, unlike the raw CDN which can lag ~5 min after a delete */
+    var a=await fetch('https://api.github.com/repos/'+repo+'/contents/games.json?t='+Date.now(),{headers:{'Accept':'application/vnd.github.raw+json'},cache:'no-store'});
+    if(a.ok) return await a.json();
+  }catch(e){}
+  var r=await fetch('https://raw.githubusercontent.com/'+repo+'/HEAD/games.json?t='+Date.now(),{cache:'no-store'});
+  if(!r.ok) throw 0; return await r.json();
+}
+async function checkFeed(silent){
+  var repo=feedRepo(); if(!repo){ if(!silent) toast('Set the feed first'); return; }
+  try{
+    var o=await fetchFeedJson(repo); var list=Array.isArray(o.games)?o.games:[], added=0, upd=0;
+    list.slice(0,60).forEach(function(f){
+      if(!f||typeof f.id!=='string'||!/^[\w-]{1,40}$/.test(f.id)||(!f.soon&&(typeof f.file!=='string'||!/^games\/[\w.-]+\.html$/.test(f.file)))) return;
+      if(S.hidden&&S.hidden[f.id]&&isOwner()) return;
+      var g=gameById(f.id), v=+f.v||1;
+      if(f.soon){ var dt=/^\d{4}-\d\d-\d\d$/.test(f.date)?f.date:''; if(g&&g.soon&&!isOwner()){ g.date=dt; } if(!g){ S.games.push({id:f.id,name:String(f.name||'Game').slice(0,30),emoji:Array.from(String(f.emoji||'🎮')).slice(0,2).join(''),color:/^#[0-9a-f]{6}$/i.test(f.color)?f.color:'#3b6cff',type:'file',soon:true,reward:String(f.reward||'Limited gift').slice(0,30),launches:0,playSec:0,last:0,best:null,added:Date.now(),date:dt}); added++; } return; }
+      if(g&&g.soon&&!isOwner()){ g.soon=false; g.remote={file:f.file,v:v,size:+f.size||0,have:0}; reward(g); }
+      if(!g){ S.games.push({id:f.id,name:String(f.name||'Game').slice(0,30),emoji:Array.from(String(f.emoji||'🎮')).slice(0,2).join(''),color:/^#[0-9a-f]{6}$/i.test(f.color)?f.color:'#3b6cff',type:'file',launches:0,playSec:0,last:0,best:null,added:Date.now(),remote:{file:f.file,v:v,size:+f.size||0,have:0}}); added++; }
+      else if(g.remote){ g.remote.file=f.file; g.remote.v=v; g.remote.size=+f.size||0; var u=fileSet.has(g.id)&&v>(g.remote.have||0); if(u&&!g.update) upd++; g.update=u; }
+    });
+    var gone=0;
+    if(!isOwner()&&Array.isArray(o.games)){
+      var inFeed={}; list.forEach(function(f){ if(f&&typeof f.id==='string') inFeed[f.id]=1; });
+      S.games.filter(function(g){ return (g.remote||g.soon)&&!inFeed[g.id]; }).forEach(function(g){ removeLocal(g.id,false); gone++; });
+    }
+    save(); render();
+    if(gone) toast(gone+' game'+(gone===1?'':'s')+' removed by the owner');
+    else if(added||upd) toast((added?added+' new game'+(added===1?'':'s'):'')+(added&&upd?', ':'')+(upd?upd+' update'+(upd===1?'':'s'):''));
+    else if(!silent) toast('You’re up to date');
+    var st=$('#feedst'); if(st) st.textContent='Checked '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  }catch(e){ if(!silent) toast('Could not read the feed. Check the name and your connection'); }
+}
+async function downloadGame(id){
+  var g=gameById(id), repo=feedRepo(); if(!g||!g.remote||!repo) return;
+  toast('Downloading '+g.name+'…');
+  try{
+    var r=await fetch('https://raw.githubusercontent.com/'+repo+'/HEAD/'+g.remote.file+'?t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw 0;
+    var b=new Blob([await r.arrayBuffer()],{type:'text/html'}); await DB.put(id,b); fileSet.add(id);
+    g.fileName=g.remote.file.split('/').pop(); g.size=b.size; g.remote.have=g.remote.v; g.update=false; save(); render(); toast(g.name+' is ready');
+  }catch(e){ toast('Download failed. Check your connection'); checkFeed(true); }
+}
+function ghH(){ return {'Authorization':'Bearer '+ownerToken(),'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}; }
+async function ghGet(path){ var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/'+path,{headers:ghH(),cache:'no-store'}); if(r.status===404) return null; if(!r.ok) throw new Error('GitHub '+r.status); return r.json(); }
+async function ghPut(path,b64c,msg){
+  var ex=await ghGet(path), body={message:msg,content:b64c}; if(ex&&ex.sha) body.sha=ex.sha;
+  var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/'+path,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},ghH()),body:JSON.stringify(body)});
+  if(!r.ok) throw new Error('GitHub '+r.status);
+}
+function bufB64(buf){ var u=new Uint8Array(buf), s='', i, n=u.length; for(i=0;i<n;i+=8192) s+=String.fromCharCode.apply(null,u.subarray(i,i+8192)); return btoa(s); }
+async function ghDel(path){
+  var ex=await ghGet(path); if(!ex||!ex.sha) return;
+  var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/'+path,{method:'DELETE',headers:Object.assign({'Content-Type':'application/json'},ghH()),body:JSON.stringify({message:'Delete '+path,sha:ex.sha})});
+  if(!r.ok) throw new Error('GitHub '+r.status);
+}
+async function unshareGame(id){
+  var gj=await ghGet('games.json'), ent=null;
+  if(gj&&gj.content){
+    var data; try{ data=JSON.parse(decodeURIComponent(escape(atob(gj.content.replace(/\n/g,''))))); }catch(e){ throw new Error('feed unreadable'); }
+    if(!Array.isArray(data.games)) data.games=[];
+    data.games.forEach(function(x){ if(x.id===id) ent=x; });
+    if(ent){ data.games=data.games.filter(function(x){ return x.id!==id; }); await ghPut('games.json',btoa(unescape(encodeURIComponent(JSON.stringify(data,null,1)))),'Remove game'); }
+  }
+  var path=(ent&&ent.file)||('games/'+id+'.html');
+  if(/^games\/[\w.-]+\.html$/.test(path)) await ghDel(path);
+}
+function removeLocal(id,hide){
+  S.games=S.games.filter(function(g){ return g.id!==id; }); delete S.gameAch[id];
+  if(hide){ S.hidden=S.hidden||{}; S.hidden[id]=1; }
+  DB.del(id).catch(function(){}); fileSet.delete(id); save();
+}
+async function shareGame(id){
+  var g=gameById(id); if(!g||!isOwner()||!feedRepo()){ toast('Set the feed and owner key first (Me tab)'); return; }
+  toast('Sharing '+g.name+'…');
+  try{
+    var raw=await DB.get(id); if(!raw) throw new Error('no file'); var buf=await new Blob([raw]).arrayBuffer();
+    await ghPut('games/'+id+'.html',bufB64(buf),'Add game '+g.name);
+    var gj=await ghGet('games.json'), data={v:1,games:[]};
+    if(gj&&gj.content){ try{ data=JSON.parse(decodeURIComponent(escape(atob(gj.content.replace(/\n/g,''))))); if(!Array.isArray(data.games)) data.games=[]; }catch(e){ data={v:1,games:[]}; } }
+    var prev=null; data.games.forEach(function(x){ if(x.id===id) prev=x; });
+    var ent={id:id,name:g.name,emoji:g.emoji,color:g.color,file:'games/'+id+'.html',v:(prev?(+prev.v||1)+1:1),size:buf.byteLength,reward:g.reward};
+    data.games=data.games.filter(function(x){ return x.id!==id; }); data.games.push(ent);
+    await ghPut('games.json',btoa(unescape(encodeURIComponent(JSON.stringify(data,null,1)))),'Update feed');
+    g.soon=false; if(g.remote){ g.remote.v=ent.v; g.remote.have=ent.v; g.update=false; } save(); render(); toast('✅ '+g.name+' shared with friends');
+  }catch(e){ toast('Could not share: '+(e&&e.message?e.message:'error')); }
+}
+function shareAsk(id){
+  var g=gameById(id); if(!g) return;
+  openSheet('<h2>Share “'+esc(g.name)+'”?</h2><p class="note" style="margin-bottom:12px">Share it with everyone who has the app, or keep it only on your phone. Friends will download it from their hub (about '+fmtSize(fileSizeOf(id))+') and can then play.</p><div class="row"><button class="btn blue" data-act="share-yes" data-id="'+id+'">Share with friends</button><button class="btn ghost" data-act="share-no">Only me</button><button class="btn ghost" data-x="soon" data-id="'+id+'">Coming soon</button></div>');
+}
+function fileSizeOf(id){ var g=gameById(id); return g&&g.size?g.size:0; }
+function playable(g){ return g.type==='link' ? !!g.url : fileSet.has(g.id); }
+function fmtTime(s){ s=s||0; if(s<60) return s+'s'; if(s<3600) return Math.floor(s/60)+'m'; return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m'; }
+function ago(t){ var m=Math.floor((Date.now()-t)/60000); if(m<1) return 'just now'; if(m<60) return m+' min ago'; var h=Math.floor(m/60); if(h<24) return h+' h ago'; return Math.floor(h/24)+' d ago'; }
+function meta(g){
+  if(g.soon) return 'Coming soon'+(g.date?' · '+outText(g.date):'')+' · 🎁 '+(g.reward||'');
+  if(!playable(g)) return g.type==='link' ? 'Needs a link' : 'Needs a game file';
+  if(g.sum&&g.sum.length) return g.sum[0];
+  if(!g.launches) return 'Not played yet';
+  return g.launches+(g.launches===1?' play, ':' plays, ')+fmtTime(g.playSec)+(g.best!=null?', best '+g.best:'');
+}
+var tt;
+function toast(t){ var el=$('#toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(function(){ el.classList.remove('show'); },2800); }
+function fallbackCopy(t){ var ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;opacity:0;top:0'; document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok; }
+function copyText(t){
+  var done=function(ok){ toast(ok?'Copied':'Could not copy, select the text and copy it'); };
+  if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ done(true); },function(){ done(fallbackCopy(t)); }); }
+  else done(fallbackCopy(t));
+}
+
+/* ---------- history layers (Android back button) ---------- */
+var pushed=false, ignorePop=false;
+function pushLayer(){ if(pushed) return; try{ history.pushState({ph:1},''); pushed=true; }catch(e){ pushed=false; } }
+function popLayer(){ if(!pushed) return; pushed=false; ignorePop=true; try{ history.back(); }catch(e){ ignorePop=false; } }
+window.addEventListener('popstate',function(){
+  if(ignorePop){ ignorePop=false; return; }
+  /* Back is off only when the game has an exit button; otherwise it still closes the game */
+  if(cur&&(cur.noBack||BUNDLED.some(function(b){ return b.id===cur.g.id; }))){ ignorePop=true; history.forward(); return; }
+  pushed=false;
+  if(cur) stopGame(true); else if($('#sheetHost').firstChild) closeSheet(true);
+});
+
+/* ---------- views ---------- */
+function header(){
+  var L=lvl(S.xp), b=bounds(L), pct=Math.max(0,Math.min(100,Math.round((S.xp-b[0])/(b[1]-b[0])*100)));
+  return '<div class="me"><div class="av" style="background:'+esc(S.me.color)+'">'+esc(S.me.avatar)+'</div>'+
+    '<div class="who"><h1>'+esc(S.me.name)+'</h1><div class="lv"><span>Level '+L+'</span><span>'+S.xp+' / '+b[1]+' XP</span></div>'+
+    '<div class="bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i class="'+(pct?'':'zero')+'" style="width:'+pct+'%"></i></div></div></div>'+
+    (persistOK?'':'<div class="banner">Progress can’t be saved in this view, so it will reset when you close it. Open the hub as an installed app or in a normal browser tab, and use Backup on the Me tab.</div>');
+}
+function card(g){
+  var ok=playable(g);
+  return '<article class="card game" data-page="'+esc(g.id)+'" style="--c:'+esc(g.color)+'"><div class="cover" aria-hidden="true">'+esc(g.emoji)+'</div>'+
+    '<div class="gbody"><h3 dir="auto">'+esc(g.name)+'</h3><p class="meta">'+esc(meta(g))+'</p>'+
+    '<div class="gact">'+(g.soon?(isOwner()?'<button class="btn play blue" data-x="release" data-id="'+g.id+'">Release now</button>':'<button class="btn play blue" data-x="prereg" data-id="'+g.id+'">'+(g.prereg?'✓ Registered':'Pre-register')+'</button>'):g.remote&&!ok?'<button class="btn play blue" data-act="dl" data-id="'+g.id+'">⬇ Download'+(g.remote.size?' ('+fmtSize(g.remote.size)+')':'')+'</button>':'<button class="btn play'+(ok?' blue':'')+'" data-act="'+(ok?'play':'edit')+'" data-id="'+g.id+'">'+(ok?'Play':(g.type==='link'?'Add link':'Add file'))+'</button>')+(g.update?'<button class="btn ghost sq" data-act="dl" data-id="'+g.id+'" aria-label="Update">⬆</button>':'')+
+    '<button class="btn ghost sq" data-act="edit" data-id="'+g.id+'" aria-label="Edit '+esc(g.name)+'">⋯</button></div></div></article>';
+}
+function viewGames(){
+  var last=S.games.filter(function(g){ return g.last && playable(g); }).sort(function(a,b){ return b.last-a.last; })[0];
+  var h='';
+  if(last) h+='<section class="card cont" style="--c:'+esc(last.color)+'"><div class="ic">'+esc(last.emoji)+'</div><div class="t"><h2 dir="auto">'+esc(last.name)+'</h2><p>Played '+ago(last.last)+'</p></div><button class="btn blue" data-act="play" data-id="'+last.id+'">Play</button></section>';
+  h+='<div class="sec"><h2>My games</h2><span style="display:flex;gap:8px">'+(isOwner()?'<button class="btn ghost sm" data-act="add">+ Add game</button><button class="btn ghost sm" data-x="soon">Coming soon</button><button class="btn ghost sm" data-act="feed-check">⟳</button>':'<button class="btn ghost sm" data-act="feed-check">⟳ New games</button>')+'</span></div>';
+  h+='<div class="grid">'+S.games.map(card).join('')+(isOwner()?'<div class="card addcard" data-act="add" role="button" tabindex="0"><b>+</b>Add a game</div>':'')+'</div>';
+  return h;
+}
+function achRow(a,done,prog){
+  return '<div class="card ach'+(done?'':' locked')+'"><div class="ic">'+a.icon+'</div><div class="tx"><h3>'+esc(a.title)+'</h3><p>'+esc(a.desc)+'</p>'+
+    (!done&&prog?'<div class="bar"><i class="'+(prog[0]?'':'zero')+'" style="width:'+Math.round(Math.min(1,prog[0]/prog[1])*100)+'%"></i></div>':'')+'</div>'+
+    '<div class="xp">'+(done?'✓ ':'')+'+'+a.xp+' XP</div></div>';
+}
+
+var CAT={
+bingrid:[['first','🌱','פתרון ראשון','פתרת חידה אחת',10],['p10','🎯','10 ברצף','10 חידות ברצף בלי טעות ובלי רמזים',20],['p25','🔥','25 ברצף','25 חידות מושלמות ברצף',30],['s100','💯','100 חידות','פתרת 100 חידות',20],['s500','🏅','500 חידות','פתרת 500 חידות',40],['d3','📅','3 ימים ברצף','שיחקת 3 ימים ברצף',15],['d7','📆','שבוע ברצף','שיחקת 7 ימים ברצף',25],['l4','😈','בלי עזרים','הגעת לרמה 4, המספרים העוזרים נעלמו',25],['l8','🚀','רמה 8','הגעת לרמה 8',35],['lmax','👑','מלך הבינארי','הגעת לרמה 15',60],['hex','🔤','מדבר הקס','10 חידות הקסדצימליות',20],['neg','➖','מלך המשלים','10 חידות משלים ל-2',20],['spr10','⏱','מהיר','10 נקודות בשעון נגד',15],['spr25','⚡','ברק','25 נקודות בשעון נגד',30],['fast','🏎','מהיר כברק','חידה מושלמת תוך 3 שניות (6 ביטים ומעלה)',30],['free','🎮','מתאמן','20 חידות בתרגול חופשי',10]],
+brick:[['first-set','🧱','First set','Complete 1 set',10],['sets-5','🧱','Builder','Complete 5 sets',20],['sets-10','🏗','Master Builder','Complete 10 sets',30],['sets-25','🏆','Brick Legend','Complete 25 sets',50],['bricks-100','🧱','100 bricks','Place 100 bricks',10],['bricks-1000','🧱','1,000 bricks','Place 1,000 bricks',25],['bricks-5000','🧱','5,000 bricks','Place 5,000 bricks',50]],
+putin:[['p1','🧸','First item','Place 1 item',10],['p50','🧸','Decorator','Place 50 items',20],['p500','🧸','Collector','Place 500 items',35],['p5000','🧸','Hoarder','Place 5,000 items',60],['plush','🪆','Plush done','Finish the plush',40],['van10','🚐','Road trip','Drive the van 10 km',20]],
+vault:[],
+morse:[]
+};
+(function(){var TT={"first":"First Signal","s3":"On Fire","s7":"Unstoppable","c50":"Sharpshooter","dn":"Daily Agent","dn7":"Regular","rb":"Speed Demon","rb2":"Lightning","ms":"Field Agent","ms5":"Spy Master","cd":"Student","l5":"Rising Star","l10":"Royalty","ms25":"Shadow Agent","ms50":"Ghost","pf":"Flawless","pf10":"Perfectionist","th5":"Traveler","th10":"Globetrotter","mx3":"Hat Trick","mx5":"Unbeatable","st30":"Star Collector","st100":"Constellation","mmr":"Memory Master","cb5":"On a Roll","cb10":"Combo King","cp10":"Explorer","cp50":"Climber","cp100":"Summit","cp200":"Campaign Master","cp350":"Deep Space","cp500":"Campaign Legend","bs1":"Boss Slayer","bs10":"Boss Hunter","gt":"Gatekeeper","cs100":"Star Hoarder","s14":"Two Weeks","c200":"Centurion","c1k":"Legend","dn30":"Dedicated","ms10":"Double Agent","cd5":"Scholar","l20":"Diamond","ev":"Event Fan","w2a":"World 2","w2b":"Rift Walker","w2c":"Triple Mind","w2d":"Polyglot","w2e":"No Translator","w2f":"Hard Exam","w2g":"World 2 Master","mall":"Completionist"};
+for(var k in TT) CAT.morse.push([k,'🏅',TT[k],'',10]);})();
+function hxpOf(gxp){ return Math.max(5,Math.round(gxp/2)); }
+var GOALS={
+bingrid:[['h-s10','🔟','10 puzzles','Solve 10 puzzles',10,'solved',10],['h-s250','🧮','250 puzzles','Solve 250 puzzles',30,'solved',250],['h-s1000','🌌','1,000 puzzles','Solve 1,000 puzzles',60,'solved',1000],['h-hex50','🔠','Hex expert','Solve 50 hex puzzles',30,'hex',50],['h-neg50','➗','Complement expert','Solve 50 complement puzzles',30,'neg',50],['h-free100','🏋','Practice makes perfect','Solve 100 free practice puzzles',20,'free',100],['h-m60','⏳','Binary hour','Play for 60 minutes',30,'_min',60]],
+putin:[['h-p10','📦','Moving in','Place 10 items',10,'placed',10],['h-p200','🛋','Full room','Place 200 items',25,'placed',200],['h-p1000','🏘','Crowded house','Place 1,000 items',45,'placed',1000],['h-van1','🔑','First drive','Drive the van 1 km',10,'van',1],['h-van50','🛣','Long haul','Drive the van 50 km',40,'van',50],['h-f10','🔍','Curious','Discover 10 characters',15,'found',10],['h-f100','🕵','Explorer','Discover 100 characters',35,'found',100],['h-c500','🪙','Saver','Hold 500 coins',25,'coins',500],['h-m60','⏳','Home hour','Play for 60 minutes',30,'_min',60]],
+vault:[['h-c1','🎭','First character','Add a character',10,'chars',1],['h-c10','👨‍👩‍👧','Small cast','Add 10 characters',20,'chars',10],['h-c50','🎬','Big cast','Add 50 characters',40,'chars',50],['h-f1','📄','First file','Add a file',10,'files',1],['h-f10','🗂','Archive','Add 10 files',25,'files',10],['h-i1','💡','First idea','Write an idea',10,'ideas',1],['h-i10','🧠','Idea machine','Write 10 ideas',30,'ideas',10],['h-p10','🚪','Regular visitor','Open the game 10 times',15,'_plays',10],['h-m30','⏳','Half an hour','Spend 30 minutes in the game',20,'_min',30]]
+};
+for(var gk in GOALS) CAT[gk]=(CAT[gk]||[]).concat(GOALS[gk]);
+function checkGoals(){
+  Object.keys(GOALS).forEach(function(id){
+    var g=gameById(id); if(!g) return;
+    GOALS[id].forEach(function(a){
+      var v=metricOf(g,a[5]); if(v==null||v<a[6]) return;
+      var bag=S.gameAch[id]=S.gameAch[id]||{}; if(bag[a[0]]) return;
+      bag[a[0]]={title:a[2],desc:a[3],xp:hxpOf(a[4]),t:Date.now()}; S.xp+=hxpOf(a[4]); toast('⭐ '+a[2]+'  +'+hxpOf(a[4])+' XP');
+    });
+  });
+}
+function catEntry(gid,id){ var c=CAT[gid]; if(!c) return null; for(var i=0;i<c.length;i++) if(c[i][0]===id) return c[i]; return null; }
+var awSel='hub';
+function viewGameAwards(g){
+  var bag=S.gameAch[g.id]||{}, cat=CAT[g.id], h='';
+  var gxpGot=0, hxpGot=0, done=0, rows='';
+  if(cat){
+    cat.forEach(function(c){
+      var d=bag[c[0]]; if(d){ done++; gxpGot+=c[4]; hxpGot+=(d.xp||hxpOf(c[4])); }
+      rows+='<div class="card ach'+(d?'':' locked')+'"><div class="ic">'+esc(c[1])+'</div><div class="tx"><h3>'+esc(c[2])+'</h3><p>'+esc(c[3]||'')+'</p></div>'+
+        '<div class="xp" style="text-align:right">'+(d?'✓ ':'')+'Game +'+c[4]+' XP<br>Hub +'+hxpOf(c[4])+' XP</div></div>';
+    });
+    Object.keys(bag).forEach(function(id){ if(catEntry(g.id,id)) return; var a=bag[id]; done++; hxpGot+=a.xp||0;
+      rows+='<div class="card ach"><div class="ic">⭐</div><div class="tx"><h3>'+esc(a.title)+'</h3><p>'+esc(a.desc||'')+'</p></div><div class="xp" style="text-align:right">✓ Hub +'+(a.xp||0)+' XP</div></div>'; });
+    var total=cat.length, pct=total?Math.round(100*Math.min(done,total)/total):0;
+    if(!total){ return '<div class="card sum"><b>'+esc(g.emoji)+'</b><div><h2>'+esc(g.name)+'</h2><p class="note">This game has no tasks yet.</p></div></div>'; }
+    h+='<div class="card sum"><b>'+pct+'%</b><div><h2>'+esc(g.emoji)+' '+esc(g.name)+'</h2><p class="note">'+Math.min(done,total)+' of '+total+' tasks done</p></div></div>';
+    h+='<div class="card pad"><div class="bar"><i style="width:'+pct+'%"></i></div><p class="note" style="margin-top:8px">Earned so far: <b>'+gxpGot+' game XP</b> · <b>'+hxpGot+' hub XP</b></p></div>';
+    return h+'<div class="sec"><h2>Tasks</h2></div>'+rows;
+  }
+  var ids=Object.keys(bag);
+  h+='<div class="card sum"><b>'+ids.length+'</b><div><h2>'+esc(g.emoji)+' '+esc(g.name)+'</h2><p class="note">This game doesn’t list all its tasks, so there is no percentage. Tasks it reports show up here.</p></div></div>';
+  ids.sort(function(a,b){ return bag[b].t-bag[a].t; }).forEach(function(id){ var a=bag[id]; h+='<div class="card ach"><div class="ic">⭐</div><div class="tx"><h3>'+esc(a.title)+'</h3><p>'+esc(a.desc||'')+'</p></div><div class="xp" style="text-align:right">✓ Hub +'+(a.xp||0)+' XP</div></div>'; });
+  if(!ids.length) h+='<p class="empty">No tasks reported yet.</p>';
+  return h;
+}
+function awChips(){
+  var h='<div style="display:flex;gap:8px;overflow-x:auto;padding:2px 2px 12px;margin:0 -2px">';
+  h+='<button class="btn sm '+(awSel==='hub'?'blue':'ghost')+'" data-act="awsel" data-id="hub" style="white-space:nowrap">🏆 Hub</button>';
+  S.games.forEach(function(g){ h+='<button class="btn sm '+(awSel===g.id?'blue':'ghost')+'" data-act="awsel" data-id="'+esc(g.id)+'" style="white-space:nowrap">'+esc(g.emoji)+' '+esc(g.name)+'</button>'; });
+  return h+'</div>';
+}
+function viewAwards(){
+  var sel=awSel==='hub'?null:gameById(awSel); if(awSel!=='hub'&&!sel) awSel='hub';
+  if(sel) return awChips()+viewGameAwards(sel);
+  return awChips()+viewAwardsHub();
+}
+function viewAwardsHub(){
+  var done=HUB.filter(function(a){ return S.unlocked[a.id]; }).length, total=HUB.length+countGameAch(S);
+  var h='<div class="card sum"><b>'+achCount()+'</b><div><h2>Achievements unlocked</h2><p class="note">'+done+' of '+HUB.length+' hub achievements</p></div></div>';
+  h+='<div class="sec"><h2>Hub achievements</h2></div>';
+  HUB.forEach(function(a){ var d=!!S.unlocked[a.id]; h+=achRow(a,d,[Math.min(a.val(S),a.max),a.max]); });
+  h+='<div class="sec"><h2>Inside your games</h2><button class="btn ghost sm" data-act="sdk">How it works</button></div>';
+  var any=false;
+  S.games.forEach(function(g){
+    var bag=S.gameAch[g.id]; if(!bag) return;
+    var ids=Object.keys(bag); if(!ids.length) return; any=true;
+    h+='<p class="lbl" style="margin:12px 0 8px">'+esc(g.emoji)+' '+esc(g.name)+'</p>';
+    ids.sort(function(a,b){ return bag[b].t-bag[a].t; }).forEach(function(id){ var a=bag[id]; h+=achRow({icon:'⭐',title:a.title,desc:a.desc||'Unlocked '+ago(a.t),xp:a.xp},true); });
+  });
+  if(!any) h+='<p class="empty">No game achievements yet. Add a few lines to a game and it can unlock achievements here. Tap “How it works”.</p>';
+  return h;
+}
+function board(){
+  var rows=[{me:true,id:S.me.id,name:S.me.name,avatar:S.me.avatar,color:S.me.color,xp:S.xp,ach:achCount()}];
+  S.friends.forEach(function(f){ rows.push({me:false,id:f.id,name:f.name,avatar:f.avatar,color:f.color,xp:f.xp,ach:f.ach}); });
+  return rows.sort(function(a,b){ return b.xp-a.xp; });
+}
+
+/* ---------- team quests (no server: friends swap codes) ---------- */
+var TPL=[
+ {game:'bingrid',metric:'hex',title:'Solve hex puzzles together',unit:'puzzles',week:60,month:250,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'bingrid',metric:'neg',title:'Solve complement puzzles together',unit:'puzzles',week:60,month:250,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'bingrid',metric:'free',title:'Practice together',unit:'puzzles',week:150,month:600,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'morse',metric:'missions',title:'Complete spy missions together',unit:'missions',week:15,month:60,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'morse',metric:'xp',title:'Earn Morse XP together',unit:'XP',week:1500,month:6000,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'putin',metric:'van',title:'Drive the van together',unit:'km',week:30,month:120,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'putin',metric:'found',title:'Discover characters together',unit:'characters',week:100,month:400,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'vault',metric:'files',title:'Add files together',unit:'files',week:10,month:40,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'vault',metric:'ideas',title:'Share ideas together',unit:'ideas',week:10,month:40,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'bingrid',metric:'_min',title:'Play together',unit:'minutes',week:120,month:480,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'bingrid',metric:'_plays',title:'Open the game together',unit:'opens',week:20,month:80,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'morse',metric:'_min',title:'Play together',unit:'minutes',week:120,month:480,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'morse',metric:'_plays',title:'Open the game together',unit:'opens',week:20,month:80,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'putin',metric:'_min',title:'Play together',unit:'minutes',week:120,month:480,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'putin',metric:'_plays',title:'Open the game together',unit:'opens',week:20,month:80,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'vault',metric:'_min',title:'Play together',unit:'minutes',week:120,month:480,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'vault',metric:'_plays',title:'Open the game together',unit:'opens',week:20,month:80,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'putin',metric:'placed',title:'Place characters together',unit:'characters',week:1000,month:5000,rk:'coins',rl:'coins',rweek:100,rmonth:500},
+ {game:'bingrid',metric:'solved',title:'Solve puzzles together',unit:'puzzles',week:300,month:1500,rk:'',rl:'',rweek:0,rmonth:0},
+ {game:'morse',metric:'correct',title:'Correct answers together',unit:'answers',week:500,month:2500,rk:'morsexp',rl:'XP',rweek:50,rmonth:250},
+ {game:'brick',metric:'bricks',title:'Place bricks together',unit:'bricks',week:500,month:3000,rk:'money',rl:'money',rweek:50,rmonth:300},
+ {game:'vault',metric:'chars',title:'Add characters together',unit:'characters',week:20,month:60,rk:'',rl:'',rweek:0,rmonth:0}
+];
+function metricOf(g,k){
+  if(k==='_min') return Math.floor((g.playSec||0)/60);
+  if(k==='_plays') return g.launches||0;
+  return g.metrics&&g.metrics[k]!=null?g.metrics[k]:null;
+}
+function questList(){ S.quests=S.quests||{}; return Object.keys(S.quests).map(function(k){ return S.quests[k]; }).sort(function(a,b){ return b.start-a.start; }); }
+function myQuestVal(q){
+  var now=Date.now(); if(q.final!=null&&now>q.end) return q.final;
+  var g=gameById(q.game), c=g?metricOf(g,q.metric):null;
+  var v=c==null?(q.final||0):Math.max(0,c-q.base);
+  if(now>q.end) q.final=v;
+  return v;
+}
+function questTotal(q){
+  var t=myQuestVal(q); Object.keys(q.team||{}).forEach(function(u){ if(u!==S.me.id) t+=q.team[u].v; });
+  return t;
+}
+function giveGameReward(q){
+  if(!q.rk||!q.ra) return;
+  try{
+    if(q.rk==='coins'){ localStorage.setItem('d5_coins',String((parseFloat(localStorage.getItem('d5_coins'))||0)+q.ra)); }
+    else if(q.rk==='morsexp'){ var p=JSON.parse(localStorage.getItem('ml_prog')||'{}'); p.xp=(+p.xp||0)+q.ra; localStorage.setItem('ml_prog',JSON.stringify(p)); }
+    else if(q.rk==='money'){ var v=JSON.parse(localStorage.getItem('bb4')||'{}'); v.money=(+v.money||0)+q.ra; localStorage.setItem('bb4',JSON.stringify(v)); }
+  }catch(e){}
+}
+function daysLeft(q){ var d=Math.ceil((q.end-Date.now())/864e5); return d; }
+function questCard(q){
+  var g=gameById(q.game), mine=myQuestVal(q), total=questTotal(q), pct=Math.min(100,Math.round(100*total/q.target));
+  var done=total>=q.target, st=q.claimed?'✅ Reward claimed':done?'🎉 Done! Claim your reward':Date.now()>q.end?'⌛ Time is up':'⏳ '+daysLeft(q)+' day'+(daysLeft(q)===1?'':'s')+' left';
+  var rows='<div class="note">🙋 You: <b>'+mine+'</b></div>';
+  Object.keys(q.team||{}).forEach(function(u){ if(u===S.me.id) return; var m=q.team[u]; rows+='<div class="note">'+esc(m.n)+': <b>'+m.v+'</b> · '+ago(m.t)+'</div>'; });
+  var h='<div class="card pad" style="margin-bottom:12px"><h3 style="margin:0 0 2px">'+esc(g?g.emoji:'🎯')+' '+esc(q.title)+'</h3><p class="note" style="margin-bottom:8px">'+esc(q.gname)+' · '+q.target+' '+esc(q.unit)+' as a team</p>'+
+    '<div class="bar"><i style="width:'+pct+'%"></i></div><p style="margin:8px 0;font-weight:700">'+total+' / '+q.target+' ('+pct+'%)</p>'+rows+
+    '<p class="note" style="margin:8px 0">'+st+'<br>🎁 Everyone: +'+q.hxp+' hub XP'+(q.rk&&q.ra?' and +'+q.ra+' '+esc(q.rl)+' in '+esc(q.gname):'')+'</p>'+
+    '<div class="row">'+(done&&!q.claimed?'<button class="btn blue" data-act="q-claim" data-id="'+q.id+'">Claim reward</button>':'')+
+    '<button class="btn ghost sm" data-act="q-mycode" data-id="'+q.id+'">Copy my progress</button><button class="btn ghost sm" data-act="q-add" data-id="'+q.id+'">Add friends’ progress</button><button class="btn ghost sm" data-act="q-share" data-id="'+q.id+'">Share quest</button><button class="btn pink sm" data-act="q-del" data-id="'+q.id+'">Remove</button></div></div>';
+  return h;
+}
+function questsHtml(){
+  var h='<div class="sec"><h2>Team quests</h2><span style="display:flex;gap:8px"><button class="btn ghost sm" data-act="q-join">Join</button><button class="btn sm" data-act="q-new">+ New</button></span></div>';
+  var l=questList();
+  if(!l.length) h+='<p class="empty">No quests yet. Start a weekly or monthly goal with friends: together you place 1,000 characters, and everyone gets a reward.</p>';
+  l.forEach(function(q){ h+=questCard(q); });
+  return h;
+}
+function questSheet(){
+  var opts=''; TPL.forEach(function(t,i){ var g=gameById(t.game); if(g) opts+='<option value="'+i+'">'+esc(g.emoji+' '+g.name+': '+t.title)+'</option>'; });
+  if(!opts){ toast('Add a game first'); return; }
+  openSheet('<h2>New team quest</h2><div class="field"><label for="qtpl">Quest</label><select id="qtpl">'+opts+'</select></div>'+
+    '<div class="field"><label for="qper">Length</label><select id="qper"><option value="week">Weekly (7 days)</option><option value="month">Monthly (30 days)</option></select></div>'+
+    '<div class="field"><label for="qtgt">Team goal</label><input type="number" id="qtgt" min="1" inputmode="numeric"></div>'+
+    '<p class="note" id="qrw" style="margin-bottom:12px"></p><div class="row"><button class="btn blue" data-act="q-create">Create</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+  function fill(){ var t=TPL[+$('#qtpl').value], p=$('#qper').value; $('#qtgt').value=t[p]; var ra=p==='week'?t.rweek:t.rmonth, hx=p==='week'?50:150;
+    $('#qrw').textContent='Reward for everyone: +'+hx+' hub XP'+(t.rk&&ra?' and +'+ra+' '+t.rl+' in the game':'')+'.'; }
+  $('#qtpl').addEventListener('change',fill); $('#qper').addEventListener('change',fill); fill();
+}
+function qCode(q){ return 'QS1.'+b64(JSON.stringify({i:q.id,g:q.game,m:q.metric,t:q.title,u:q.unit,n:q.target,s:q.start,e:q.end,x:q.hxp,rk:q.rk,ra:q.ra,rl:q.rl,h:S.me.name})); }
+function newQuestFrom(o,fromCode){
+  var g=gameById(o.g); if(!g){ toast('You don’t have that game'); return null; }
+  if(metricOf(g,o.m)==null){ toast('Open '+g.name+' once, then try again'); return null; }
+  S.quests=S.quests||{}; if(S.quests[o.i]){ toast('You already have this quest'); return null; }
+  var q={id:o.i,game:o.g,gname:g.name,metric:o.m,title:o.t,unit:o.u,target:o.n,start:o.s,end:o.e,hxp:o.x,rk:o.rk||'',ra:o.ra||0,rl:o.rl||'',base:metricOf(g,o.m),team:{},claimed:false};
+  S.quests[q.id]=q; save(); return q;
+}
+function createQuest(){
+  var t=TPL[+$('#qtpl').value], p=$('#qper').value, tg=Math.max(1,parseInt($('#qtgt').value,10)||t[p]);
+  var now=Date.now(), o={i:'q'+now.toString(36)+Math.random().toString(36).slice(2,6),g:t.game,m:t.metric,t:t.title,u:t.unit,n:tg,s:now,e:now+(p==='week'?7:30)*864e5,x:p==='week'?50:150,rk:t.rk,ra:p==='week'?t.rweek:t.rmonth,rl:t.rl};
+  var q=newQuestFrom(o); if(!q) return;
+  closeSheet(); render(); copyText(qCode(q)); toast('Quest created. Code copied, send it to your friends');
+}
+function joinQuestSheet(){
+  openSheet('<h2>Join a quest</h2><div class="field"><label for="qjc">Quest code</label><textarea id="qjc" placeholder="QS1...." autocapitalize="off" spellcheck="false"></textarea></div><div class="row"><button class="btn blue" data-act="q-join-go">Join</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function joinQuest(){
+  var raw=($('#qjc').value||'').replace(/\s+/g,''), o;
+  try{ if(raw.indexOf('QS1.')!==0) throw 0; o=JSON.parse(unb64(raw.slice(4))); if(!o||!o.i||!o.g||!o.m||!(o.n>0)) throw 0; }catch(e){ toast('That doesn’t look like a quest code'); return; }
+  o.i=String(o.i).slice(0,24); o.t=String(o.t||'Quest').slice(0,50); o.u=String(o.u||'').slice(0,20); o.n=Math.min(1e7,+o.n); o.x=Math.max(0,Math.min(500,+o.x||0)); o.ra=Math.max(0,Math.min(1e6,+o.ra||0)); o.rk=['coins','morsexp','money'].indexOf(o.rk)>-1?o.rk:''; o.rl=String(o.rl||'').slice(0,10);
+  TPL.forEach(function(t){ if(t.game===o.g&&t.metric===o.m) o.ra=Math.min(o.ra,t.rmonth); });
+  o.s=+o.s||Date.now(); o.e=+o.e||Date.now()+7*864e5;
+  var q=newQuestFrom(o); if(!q) return;
+  closeSheet(); render(); toast('Joined “'+q.title+'”');
+}
+function addQuestProgressSheet(id){
+  openSheet('<h2>Add friends’ progress</h2><p class="note" style="margin-bottom:10px">Each friend taps “Copy my progress” on this quest and sends you the code. Paste one or several here.</p><div class="field"><textarea id="qpc" placeholder="QP1...." autocapitalize="off" spellcheck="false"></textarea></div><div class="row"><button class="btn blue" data-act="q-add-go" data-id="'+id+'">Add</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function addQuestProgress(id){
+  var q=S.quests&&S.quests[id]; if(!q) return;
+  var m=($('#qpc').value||'').match(/QP1\.[A-Za-z0-9+\/=]+/g)||[], n=0;
+  m.forEach(function(c){ try{ var o=JSON.parse(unb64(c.slice(4))); if(o.q!==id||typeof o.u!=='string'||o.u===S.me.id) return;
+    var v=Math.max(0,Math.min(1e8,Math.floor(+o.v)||0)); var cur=q.team[o.u];
+    if(!cur||(+o.t||0)>=cur.t){ q.team[o.u]={n:String(o.n||'Friend').slice(0,20),v:v,t:+o.t||Date.now()}; n++; } }catch(e){} });
+  save(); closeSheet(); render(); toast(n?'Updated '+n+' friend'+(n===1?'':'s'):'No matching codes found');
+}
+function claimQuest(id){
+  var q=S.quests&&S.quests[id]; if(!q||q.claimed) return;
+  if(questTotal(q)<q.target){ toast('Not done yet'); return; }
+  q.claimed=true; S.xp+=q.hxp; giveGameReward(q); evaluate(); save(); render();
+  toast('🎉 Quest complete! +'+q.hxp+' hub XP'+(q.rk&&q.ra?' and +'+q.ra+' '+q.rl+' in '+q.gname:''));
+}
+function gamePct(g){ var c=CAT[g.id]; if(!c||!c.length) return null; var bag=S.gameAch[g.id]||{}, d=0; c.forEach(function(x){ if(bag[x[0]]) d++; }); return Math.round(100*d/c.length); }
+function viewFriends(){
+  var h=questsHtml()+'<div class="sec"><h2>Leaderboard</h2><button class="btn sm" data-act="addfriend">+ Add friend</button></div>';
+  board().forEach(function(r,i){
+    h+='<button class="card rank'+(r.me?' mine':'')+'" data-act="'+(r.me?'noop':'friend')+'" data-id="'+r.id+'"><span class="n">'+(i+1)+'</span>'+
+      '<span class="av" style="background:'+esc(r.color)+'">'+esc(r.avatar)+'</span><span class="tx"><h3 dir="auto">'+esc(r.name)+(r.me?' (you)':'')+'</h3><p>Level '+lvl(r.xp)+', '+r.ach+' achievements</p></span><span class="xp">'+r.xp+' XP</span></button>';
+  });
+  if(!S.friends.length) h+='<p class="empty">No friends yet. Swap friend codes to compare levels and games.</p>';
+  h+='<div class="sec"><h2>My friend code</h2></div><div class="card pad"><textarea class="code" id="mycode" readonly aria-label="My friend code">'+esc(myCode())+'</textarea>'+
+    '<div class="row" style="margin-top:10px"><button class="btn blue" data-act="copycode">Copy code</button></div>'+
+    '<p class="note" style="margin-top:10px">Send this code to a friend. They paste it under “Add friend”. There is no server, so send a fresh code whenever you want your stats to update.</p></div>';
+  return h;
+}
+function viewMe(){
+  var h='<div class="sec"><h2>Profile</h2></div><div class="card pad">'+
+    '<div class="field"><label for="myname">Name</label><input type="text" id="myname" maxlength="20" value="'+esc(S.me.name)+'" data-field="name"></div>'+
+    '<p class="lbl">Avatar</p><div class="picks" style="margin-bottom:14px">'+AVATARS.map(function(a){ return '<button class="pick'+(a===S.me.avatar?' sel':'')+'" data-act="avatar" data-v="'+a+'" aria-label="Avatar '+a+'">'+a+'</button>'; }).join('')+'</div>'+
+    '<p class="lbl">Color</p><div class="picks">'+COLORS.map(function(c){ return '<button class="sw'+(c===S.me.color?' sel':'')+'" style="background:'+c+'" data-act="mecolor" data-v="'+c+'" aria-label="Color '+c+'"></button>'; }).join('')+'</div></div>';
+  h+='<div class="sec"><h2>Stats</h2></div><div class="card pad">'+
+    '<div class="stat"><span>Games in library</span><b>'+S.games.length+'</b></div>'+
+    '<div class="stat"><span>Times launched</span><b>'+S.stats.launches+'</b></div>'+
+    '<div class="stat"><span>Total play time</span><b>'+fmtTime(S.stats.playSec)+'</b></div>'+
+    '<div class="stat"><span>Achievements</span><b>'+achCount()+'</b></div></div>';
+  h+=feedHtml();
+  h+='<div class="sec"><h2>Account</h2></div><div class="card pad"><p class="note">Saves your progress, friends and game data in one code. Keep it to get your account back on a new phone.</p><div class="row"><button class="btn blue" data-x="account">Copy account code</button><button class="btn ghost" data-x="login">Restore</button></div></div>';
+  h+='<div class="sec"><h2>Reset</h2></div><div class="card pad"><button class="btn pink" data-act="reset">Erase progress</button></div>';
+  return h;
+}
+function render(){
+  var v=tab==='games'?viewGames():tab==='awards'?viewAwards():tab==='friends'?viewFriends():viewMe();
+  $('#app').innerHTML=header()+v;
+  var bs=document.querySelectorAll('#nav button');
+  for(var i=0;i<bs.length;i++){ bs[i].classList.toggle('on',bs[i].getAttribute('data-tab')===tab); }
+  var rs=$('#restore'); if(rs) rs.addEventListener('change',restoreFile);
+}
+
+/* ---------- sheets ---------- */
+function openSheet(html){
+  var host=$('#sheetHost');
+  host.innerHTML='<div class="scrim" data-act="scrim"><div class="panel" role="dialog" aria-modal="true">'+html+'</div></div>';
+  pushLayer();
+}
+function closeSheet(fromPop){
+  $('#sheetHost').innerHTML='';
+  if(fromPop) pushed=false; else popLayer();
+}
+function confirmSheet(title,text,label,fn){
+  openSheet('<h2>'+esc(title)+'</h2><p class="note" style="margin-bottom:14px">'+esc(text)+'</p><div class="row"><button class="btn pink" data-act="confirm-yes">'+esc(label)+'</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+  confirmFn=fn;
+}
+var confirmFn=null, draft=null;
+
+function gameSheet(id){
+  var g=id?gameById(id):null;
+  if(!g&&!isOwner()){ toast('Only the owner can add games'); return; }
+  if(g){
+    draft={id:id,color:g.color,type:g.type,file:null,simple:true};
+    openSheet('<h2>Edit game</h2>'+
+      '<div class="field"><label for="gname">Name</label><input type="text" id="gname" maxlength="30" value="'+esc(g.name)+'"></div>'+
+      '<div class="field"><label for="gemoji">Icon</label><input type="text" id="gemoji" maxlength="4" value="'+esc(g.emoji)+'" style="margin-bottom:8px">'+
+      '<div class="picks">'+GAME_EMOJI.map(function(e){ return '<button class="pick" data-act="pick-emoji" data-v="'+e+'" aria-label="Icon '+e+'">'+e+'</button>'; }).join('')+'</div></div>'+
+      (isOwner()&&g.type==='file'?'<div class="field"><label class="btn ghost" style="display:inline-block">Choose HTML file<input type="file" id="gfile" accept=".html,.htm,text/html" hidden></label><p class="note" id="fname" style="margin-top:8px">'+(fileSet.has(g.id)?'File saved'+(g.fileName?': '+esc(g.fileName):'')+'. Choose another to replace it.':'No file yet. Choose the game’s HTML file.')+'</p></div>':'')+
+      (isOwner()&&g.type==='file'&&fileSet.has(g.id)&&feedRepo()?'<div class="row" style="margin-bottom:10px"><button class="btn ghost" data-act="share-edit" data-id="'+g.id+'">Share / update for friends</button></div>':'')+'<div class="row"><button class="btn blue" data-act="save-game">Save</button><button class="btn ghost" data-act="close">Cancel</button>'+(isOwner()?'<button class="btn pink" data-act="del-game">Delete</button>':'')+'</div>');
+    var f0=$('#gfile'); if(f0) f0.addEventListener('change',function(){ draft.file=f0.files[0]||null; if(draft.file) $('#fname').textContent='Selected: '+draft.file.name; });
+    return;
+  }
+  draft={id:id||null,color:g?g.color:COLORS[0],type:g?g.type:'file',file:null};
+  var has=id&&fileSet.has(id);
+  openSheet('<h2>'+(g?'Edit game':'Add a game')+'</h2>'+
+    '<div class="field"><label for="gname">Name</label><input type="text" id="gname" maxlength="30" value="'+esc(g?g.name:'')+'"></div>'+
+    '<div class="field"><label for="gemoji">Icon</label><input type="text" id="gemoji" maxlength="4" value="'+esc(g?g.emoji:'🎮')+'" style="margin-bottom:8px">'+
+    '<div class="picks">'+GAME_EMOJI.map(function(e){ return '<button class="pick" data-act="pick-emoji" data-v="'+e+'" aria-label="Icon '+e+'">'+e+'</button>'; }).join('')+'</div></div>'+
+    '<p class="lbl">Color</p><div class="picks" style="margin-bottom:14px">'+COLORS.map(function(c){ return '<button class="sw'+(c===draft.color?' sel':'')+'" style="background:'+c+'" data-act="pick-color" data-v="'+c+'" aria-label="Color '+c+'"></button>'; }).join('')+'</div>'+
+    '<p class="lbl">Where is the game?</p><div class="seg"><button class="btn '+(draft.type==='file'?'on':'')+'" data-act="src" data-v="file">HTML file</button><button class="btn '+(draft.type==='link'?'on':'')+'" data-act="src" data-v="link">Web link</button></div>'+
+    '<div id="srcFile" '+(draft.type==='file'?'':'hidden')+' class="field"><label class="btn ghost" style="display:inline-block">Choose HTML file<input type="file" id="gfile" accept=".html,.htm,text/html" hidden></label>'+
+    '<p class="note" id="fname" style="margin-top:8px">'+(has?'File saved'+(g&&g.fileName?': '+esc(g.fileName):'')+'. Choose another to replace it.':'The game runs inside the hub, so achievements and scores work.')+'</p></div>'+
+    '<div id="srcLink" '+(draft.type==='link'?'':'hidden')+' class="field"><label for="gurl">Link</label><input type="url" id="gurl" placeholder="https://" value="'+esc(g&&g.url?g.url:'')+'"><p class="note" style="margin-top:6px">Some sites refuse to open inside other apps.</p></div>'+
+    (g&&g.sum&&g.sum.length?'<p class="lbl">Progress'+(g.synced?' · synced '+ago(g.synced):'')+'</p><div class="note" dir="auto" style="margin-bottom:14px">'+g.sum.map(esc).join('<br>')+'</div>':'')+
+    (g?'<div class="note" style="margin-bottom:14px">Played '+(g.launches||0)+' times, '+fmtTime(g.playSec)+(g.best!=null?', best score '+g.best:'')+'</div>':'')+
+    '<div class="row"><button class="btn blue" data-act="save-game">Save</button><button class="btn ghost" data-act="close">Cancel</button>'+(g?'<button class="btn pink" data-act="del-game">Delete</button>':'')+'</div>');
+  var f=$('#gfile'); if(f) f.addEventListener('change',function(){ draft.file=f.files[0]||null; if(draft.file){ $('#fname').textContent='Selected: '+draft.file.name; var n=$('#gname'); if(!n.value.trim()) n.value=draft.file.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ').slice(0,30); } });
+}
+async function saveGame(){
+  var name=$('#gname').value.trim().slice(0,30);
+  if(!name){ toast('Give your game a name'); return; }
+  var emoji=Array.from($('#gemoji').value.trim()||'🎮').slice(0,2).join('');
+  if(draft.simple){
+    var gg=gameById(draft.id);
+    if(gg){ gg.name=name; gg.emoji=emoji;
+      if(draft.file){ try{ await DB.put(gg.id,draft.file); fileSet.add(gg.id); gg.fileName=draft.file.name; gg.size=draft.file.size; S.stats.imports++; }catch(e){ toast('Could not store that file in this view'); } } }
+    evaluate(); save(); closeSheet(); render(); return; }
+  var url='';
+  if(draft.type==='link'){
+    url=$('#gurl').value.trim();
+    if(!url){ toast('Add a link'); return; }
+    if(!/^https?:\/\//i.test(url)) url='https://'+url;
+  }
+  var g=draft.id?gameById(draft.id):null;
+  if(!g){ g={id:uid(),launches:0,playSec:0,last:0,best:null,added:Date.now()}; S.games.push(g); }
+  g.name=name; g.emoji=emoji; g.color=draft.color; g.type=draft.type;
+  try{
+    if(draft.type==='link'){ g.url=url; if(fileSet.has(g.id)){ await DB.del(g.id); fileSet.delete(g.id); } }
+    else if(draft.file){
+      await DB.put(g.id,draft.file); fileSet.add(g.id); g.fileName=draft.file.name; g.size=draft.file.size; S.stats.imports++;
+    }
+  }catch(e){ toast('Could not store that file in this view'); }
+  evaluate(); save(); closeSheet(); render();
+  if(!draft.id&&isOwner()) openPage(g.id,true,true);
+}
+
+function sdkSheet(){
+  var code='<script>\n// Hub helpers: paste into your game\nfunction hubAchievement(id,title,desc,xp){\n  try{ parent.postMessage({hub:"achievement",id:id,title:title,desc:desc||"",xp:xp||10},"*"); }catch(e){}\n}\nfunction hubScore(v){\n  try{ parent.postMessage({hub:"score",value:v},"*"); }catch(e){}\n}\n<\/script>';
+  openSheet('<h2>Achievements in your games</h2><p class="note">Already built in: games opened in the hub can call these functions with no setup. The code below is only needed if the same game also runs outside the hub.<br>2. Call <b>hubAchievement</b> when something happens, for example <b>hubAchievement("first-win","First win","Win a round",20)</b>.<br>3. Add the game file to the hub and play it from here. Each achievement id unlocks once.</p>'+
+    '<pre id="sdkcode">'+esc(code)+'</pre><div class="row"><button class="btn blue" data-act="copy-sdk">Copy code</button><button class="btn ghost" data-act="close">Close</button></div>');
+  sdkText=code;
+}
+var sdkText='';
+
+/* ---------- friends ---------- */
+function b64(s){ return btoa(unescape(encodeURIComponent(s))); }
+function unb64(s){ return decodeURIComponent(escape(atob(s))); }
+function myCode(){
+  return 'PH1.'+b64(JSON.stringify({v:1,f:localStorage.getItem('ph_uid')||'',id:S.me.id,n:S.me.name,a:S.me.avatar,c:S.me.color,x:S.xp,k:achCount(),g:S.games.map(function(g){ return g.name; }).slice(0,12),p:(function(){ var m={}; S.games.forEach(function(g){ var p=gamePct(g); if(p!=null) m[g.name.slice(0,30)]=p; }); return m; })(),s:mySnapshot(),u:Date.now()}));
+}
+function addFriendSheet(){
+  openSheet('<h2>Add a friend</h2><div class="field"><label for="fcode">Paste their friend code</label><textarea id="fcode" placeholder="PH1...."></textarea></div><div class="row"><button class="btn blue" data-act="save-friend">Add</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function saveFriend(code,fu){
+  var raw=(code||$('#fcode').value||'').replace(/\s+/g,'');
+  var o;
+  try{
+    if(raw.indexOf('PH1.')!==0) throw 0;
+    o=JSON.parse(unb64(raw.slice(4)));
+    if(!o||typeof o.id!=='string'||typeof o.n!=='string') throw 0;
+  }catch(e){ toast('That code doesn’t look right'); return; }
+  if(o.id===S.me.id){ toast('That’s your own code'); return; }
+  if(!code&&window.PH.request&&/^\w{10,128}$/.test(o.f||'')){ window.PH.request(o); closeSheet(); return; }
+  var f={fu:fu,id:o.id.slice(0,24),name:o.n.slice(0,20)||'Friend',avatar:Array.from(String(o.a||'🙂')).slice(0,2).join(''),
+    color:/^#[0-9a-f]{6}$/i.test(o.c)?o.c:'#3b6cff',xp:Math.max(0,Math.min(1e7,parseInt(o.x,10)||0)),ach:Math.max(0,parseInt(o.k,10)||0),
+    pg:(o.p&&typeof o.p==='object')?Object.keys(o.p).slice(0,12).reduce(function(m,k){ m[String(k).slice(0,30)]=Math.max(0,Math.min(100,+o.p[k]||0)); return m; },{}):{},games:Array.isArray(o.g)?o.g.slice(0,12).map(function(x){ return String(x).slice(0,30); }):[],updated:parseInt(o.u,10)||Date.now(),snap:cleanSnap(o.s)};
+  var i=-1; S.friends.forEach(function(x,n){ if(x.id===f.id) i=n; });
+  if(i>=0){ f.added=S.friends[i].added; S.friends[i]=f; code||toast('Updated '+f.name); } else { f.added=Date.now(); S.friends.push(f); toast('Added '+f.name); }
+  evaluate(); save(); if(!code) closeSheet(); if(!cur) render();
+}
+/* ---------- exit button for added games ---------- */
+function setupExit(run){
+  var w=frame.contentWindow, d=frame.contentDocument; if(!d||!d.body) return;
+  run.noBack=false; if(run.watch) run.watch.disconnect();
+  if(/hubExit\s*\(\s*\)|hub["']?\s*:\s*(["']|&quot;)exit/.test(d.documentElement.outerHTML)){ run.noBack=true; return; }
+  var word=/settings|options|הגדרות/i, title=/^(?:[^a-zא-ת]|settings|options|game|הגדרות|המשחק)+$/i;
+  function panel(){
+    var list=d.querySelectorAll('h1,h2,h3,h4,legend,summary,[role=heading],[class*=title i]');
+    for(var i=0;i<list.length;i++){
+      var t=list[i].textContent.trim();
+      if(word.test(t)&&title.test(t)&&!list[i].closest('button,a,label')) return list[i].parentElement;
+    }
+    list=d.querySelectorAll('[id*=setting i],[class*=setting i]');
+    for(var j=0;j<list.length;j++){
+      var e=list[j];
+      if(!e.closest('button,a,label')&&!/^(INPUT|SELECT|SPAN|I|IMG|svg)$/.test(e.tagName)&&e.querySelectorAll('input,select,button').length>1) return e;
+    }
+    return null;
+  }
+  function add(){
+    if(d.getElementById('ph-exit')){ run.noBack=true; return; }
+    var box=panel(); if(!box) return;
+    var b=d.createElement('button'); b.id='ph-exit'; b.type='button'; b.textContent='🏠 יציאה להאב';
+    b.style.cssText='display:block;width:100%;box-sizing:border-box;margin:12px 0 0;padding:12px;font:700 16px sans-serif;border:2px solid #1b1d3a;border-radius:12px;background:#ffd23f;color:#1b1d3a;cursor:pointer';
+    b.addEventListener('click',function(ev){ ev.preventDefault(); ev.stopPropagation(); if(cur===run) stopGame(); });
+    box.appendChild(b); run.noBack=true;
+  }
+  add();
+  run.watch=new w.MutationObserver(add); run.watch.observe(d.documentElement,{childList:true,subtree:true,characterData:true});
+}
+
+/* ---------- game page: photos, description, ideas ---------- */
+var page=null;
+async function getInfo(id){ try{ var b=await DB.get('info:'+id); if(b) return JSON.parse(await new Blob([b]).text()); }catch(e){} return {desc:'',shots:[]}; }
+async function putInfo(id,i){ await DB.put('info:'+id,new Blob([JSON.stringify(i)],{type:'application/json'})); }
+async function openPage(id,edit,isNew){
+  var g=gameById(id); if(!g) return;
+  page={id:id,edit:!!edit,isNew:!!isNew,info:await getInfo(id)};
+  drawPage();
+  if(!isOwner()&&feedRepo()&&/^[\w-]{1,40}$/.test(id)){
+    try{
+      var r=await fetch('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/games/'+id+'.info.json?t='+Date.now(),{cache:'no-store'});
+      if(r.ok){ var i=await r.json(); await putInfo(id,i); if(page&&page.id===id&&$('#gpage')){ var typed=$('#idea').value; page.info=i; drawPage(); $('#idea').value=typed; } }
+    }catch(e){}
+  }
+}
+function drawPage(){
+  var g=gameById(page.id), i=page.info, own=isOwner();
+  var shots=(i.shots||[]).filter(function(s){ return /^data:image\//.test(s); });
+  var h='<div id="gpage"><div style="font-size:4rem;text-align:center;border-radius:16px;padding:20px;background:'+esc(g.color)+'">'+esc(g.emoji)+'</div><h2 dir="auto">'+esc(g.name)+'</h2><p class="note">'+esc(meta(g))+'</p>';
+  if(shots.length) h+='<div style="display:flex;gap:8px;overflow-x:auto;margin:10px 0">'+shots.map(function(s){ return '<img alt="In game" src="'+esc(s)+'" style="height:200px;border-radius:12px">'; }).join('')+'</div>';
+  if(page.edit){
+    h+='<div class="field"><label>Description</label><textarea id="gdesc" dir="auto" rows="4" maxlength="800">'+esc(i.desc||'')+'</textarea></div><div class="field"><label>Photos from the game (up to 4)</label><input type="file" id="gshots" accept="image/*" multiple></div>'+
+      (feedRepo()?'<label class="note"><input type="checkbox" id="gpub" checked> Show this page to friends</label>':'')+
+      '<div class="row"><button class="btn blue" data-pg="save">Save</button></div>';
+  } else {
+    h+='<p dir="auto" style="white-space:pre-wrap;margin:10px 0">'+esc(i.desc||'No description yet')+'</p>';
+    if(!g.soon&&playable(g)) h+='<div class="row"><button class="btn blue" data-pg="play">Play</button></div>';
+    if(own) h+='<div class="row"><button class="btn ghost" data-pg="edit">Edit page</button></div>';
+    h+='<h2>Ideas to change or add</h2>';
+    if(own) h+=(g.ideas||[]).map(function(x,n){ return '<p dir="auto"><b>'+esc(x.n)+':</b> '+esc(x.t)+' <button class="btn ghost sm" data-pg="del" data-n="'+n+'">✓ Done</button></p>'; }).join('')||'<p class="note">No ideas yet</p>';
+    h+='<div class="field"><textarea id="idea" dir="auto" rows="2" placeholder="'+(own?'Paste a friend’s idea code, or write your own':'What would make it more fun?')+'"></textarea></div><div class="row"><button class="btn blue" data-pg="idea">'+(own?'Add':'Send to owner')+'</button></div>';
+  }
+  openSheet('<div style="max-height:75vh;overflow-y:auto">'+h+'</div><div class="row"><button class="btn ghost" data-act="close">Close</button></div></div>');
+}
+function shrink(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file), im=new Image();
+    im.onload=function(){ var k=Math.min(1,720/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext('2d').drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg',0.7)); };
+    im.onerror=rej; im.src=u;
+  });
+}
+document.addEventListener('click',async function(e){
+  var t=e.target.closest('[data-pg]');
+  if(!t){ var c=e.target.closest('[data-page]'); if(c&&!e.target.closest('button,a')) openPage(c.getAttribute('data-page')); return; }
+  var x=t.getAttribute('data-pg'), g=page&&gameById(page.id); if(!g) return;
+  if(x==='play'){ closeSheet(); setTimeout(function(){ play(g.id); },150); }
+  else if(x==='edit'){ page.edit=true; drawPage(); }
+  else if(x==='del'){ g.ideas.splice(+t.getAttribute('data-n'),1); save(); drawPage(); }
+  else if(x==='save'){
+    var info={desc:$('#gdesc').value.trim(),shots:page.info.shots||[]}, pub=$('#gpub')&&$('#gpub').checked;
+    try{
+      var f=Array.from($('#gshots').files).slice(0,4); if(f.length) info.shots=await Promise.all(f.map(shrink));
+      await putInfo(g.id,info);
+    }catch(err){ toast('Could not save the photos'); return; }
+    page.info=info; page.edit=false;
+    if(pub&&isOwner()){ try{ await ghPut('games/'+g.id+'.info.json',b64(JSON.stringify(info)),'Game page'); toast('Page saved and shared'); }catch(err){ toast('Saved here, but sharing failed'); } }
+    else toast('Page saved');
+    if(page.isNew&&g.type==='file'&&fileSet.has(g.id)&&feedRepo()&&isOwner()){ shareAsk(g.id); return; }
+    drawPage();
+  }
+  else if(x==='idea'){
+    var text=$('#idea').value.trim(); if(!text) return;
+    if(!isOwner()&&window.PH.idea){ window.PH.idea(g,text).then(function(ok){ if(ok&&$('#idea')) $('#idea').value=''; }); return; }
+    if(isOwner()){
+      var o={n:S.me.name,t:text};
+      if(text.indexOf('PHI1.')===0){ try{ o=JSON.parse(unb64(text.slice(5).replace(/\s+/g,''))); }catch(err){ toast('That code is broken'); return; } if(o.g!==g.id){ toast('That idea is for another game'); return; } }
+      g.ideas=g.ideas||[]; g.ideas.push({n:String(o.n).slice(0,20),t:String(o.t).slice(0,500)}); save(); drawPage();
+    } else {
+      var code='PHI1.'+b64(JSON.stringify({g:g.id,n:S.me.name,t:text.slice(0,500)}));
+      if(navigator.share) navigator.share({text:code}).catch(function(){ copyText(code); });
+      else copyText(code);
+    }
+  }
+});
+
+/* ---------- player ---------- */
+var cur=null, timer=null, frame=$('#pframe');
+/* remove the chain emoji inside games, including buttons the game adds later */
+function hideChain(d){
+  function clean(){
+    var it=d.createTreeWalker(d.body,4), n, hits=[];
+    while((n=it.nextNode())) if(n.nodeValue.indexOf('🔗')>=0&&!/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName)) hits.push(n);
+    hits.forEach(function(t){
+      var b=t.parentElement.closest('button,a,[role=button]');
+      if(b&&!b.textContent.replace(/🔗|\s/g,'')) b.style.setProperty('display','none','important');
+      t.nodeValue=t.nodeValue.split('🔗').join('');
+    });
+  }
+  if(!d||!d.body) return;
+  clean(); new MutationObserver(clean).observe(d.body,{childList:true,subtree:true,characterData:true});
+}
+frame.addEventListener('load',function(){
+  try{
+    var w=frame.contentWindow; if(!w||!cur||String(frame.src).indexOf('about:blank')===0) return;
+    w.eval("if(!window.hubAchievement){window.hubAchievement=function(id,title,desc,xp){try{parent.postMessage({hub:'achievement',id:id,title:title,desc:desc||'',xp:xp||10},'*')}catch(e){}};window.hubScore=function(v){try{parent.postMessage({hub:'score',value:v},'*')}catch(e){}};window.hubExit=function(){try{parent.postMessage({hub:'exit'},'*')}catch(e){}};}");
+    w.hubPreRegistered=!!(cur.g.prereg&&!cur.g.soon); w.hubPlayerName=S.me.name;
+    setupExit(cur);
+    hideChain(w.document);
+  }catch(e){}
+});
+/* built-in games: try next to the app, then the feed repo, then the saved copy.
+   The player opens only once the game is really here. */
+async function fetchGame(url){
+  var ctl=new AbortController(), to=setTimeout(function(){ ctl.abort(); },15000);
+  try{
+    var r=await fetch(url,{cache:'no-store',signal:ctl.signal}); if(!r.ok) return null;
+    var t=await r.text();
+    return (t.indexOf('<')<0||t.indexOf("KEY='playhub.v1'")>=0)?null:t;
+  }catch(e){ return null; }
+  finally{ clearTimeout(to); }
+}
+var loading=false;
+async function playBundled(g,b){
+  if(loading||cur) return; loading=true;
+  try{
+    toast('Loading '+g.name+'…');
+    var t=await fetchGame(b.url);
+    if(!t) t=await fetchGame('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+((g.remote&&g.remote.file)||b.url));
+    var key='b:'+g.id;
+    if(t){ try{ await DB.put(key,new Blob([t],{type:'text/html'})); }catch(e){} }
+    else { try{ var saved=await DB.get(key); if(saved) t=await new Blob([saved]).text(); }catch(e){} }
+    if(!t){ toast('Could not load '+g.name+'. Check your connection'); return; }
+    startGame(g,URL.createObjectURL(new Blob([t],{type:'text/html'})),true);
+  } finally { loading=false; }
+}
+function play(id){
+  var g=gameById(id); if(!g) return;
+  var bi=BUNDLED.find(function(b){ return b.id===id; });
+  if(bi){ playBundled(g,bi); return; }
+  if(g.type==='link' && g.url){ startGame(g,g.url,false); return; }
+  if(g.type==='file'){
+    DB.get(id).then(function(b){
+      if(!b){ fileSet.delete(id); gameSheet(id); return; }
+      startGame(g,URL.createObjectURL(new Blob([b],{type:'text/html'})),true);
+    }).catch(function(){ toast('Could not open the game file'); });
+    return;
+  }
+  gameSheet(id);
+}
+function frameRot(on){
+  if(on){ frame.classList.add('rot'); frame.style.width=window.innerHeight+'px'; frame.style.height=window.innerWidth+'px'; frame.style.transform='translateX('+window.innerWidth+'px) rotate(90deg)'; }
+  else { frame.classList.remove('rot'); frame.style.width=''; frame.style.height=''; frame.style.transform=''; }
+}
+function enterImmersive(g){
+  try{ var el=document.documentElement; var rq=el.requestFullscreen||el.webkitRequestFullscreen; if(rq){ var p=rq.call(el); if(p&&p.catch) p.catch(function(){}); } }catch(e){}
+  if(g&&(g.id==='putin'||g.landscape)){
+    try{ var l=screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape'); if(l&&l.catch) l.catch(function(){}); }catch(e){}
+    setTimeout(function(){ if(cur&&cur.g===g){ frameRot(window.innerHeight>window.innerWidth); } },700);
+  }
+}
+function leaveImmersive(){
+  frameRot(false);
+  try{ if(screen.orientation&&screen.orientation.unlock) screen.orientation.unlock(); }catch(e){}
+  try{ if(document.fullscreenElement&&document.exitFullscreen){ var p=document.exitFullscreen(); if(p&&p.catch) p.catch(function(){}); } }catch(e){}
+}
+window.addEventListener('resize',function(){ if(cur&&frame.classList.contains('rot')){ if(window.innerWidth>window.innerHeight) frameRot(false); else frameRot(true); } });
+function startGame(g,src,blob){
+  if($('#sheetHost').firstChild){ $('#sheetHost').innerHTML=''; }
+  hubName();
+  cur={g:g,src:src,blob:blob,ticks:0};
+  var day=new Date().toDateString(), prev=new Date(); prev.setDate(prev.getDate()-1);
+  if(S.stats.lastDay!==day){ S.stats.streak=S.stats.lastDay===prev.toDateString()?(S.stats.streak||0)+1:1; S.stats.lastDay=day; }
+  $('#ptitle').textContent=g.emoji+' '+g.name;
+  if(blob){ var me=cur; fetch(src).then(function(r){ return r.text(); }).then(function(t){ if(cur===me){ frame.removeAttribute('src'); frame.srcdoc=t; } }).catch(function(){ toast('Could not open the game file'); }); } else { frame.removeAttribute('srcdoc'); frame.src=src; } $('#player').hidden=false; document.body.classList.add('playing');
+  enterImmersive(g);
+  g.launches=(g.launches||0)+1; S.stats.launches++; g.last=Date.now();
+  evaluate(); save(); pushLayer();
+  clearInterval(timer); timer=setInterval(tick,1000);
+}
+function tick(){
+  if(!cur||document.hidden) return;
+  cur.g.playSec=(cur.g.playSec||0)+1; S.stats.playSec++; cur.ticks++;
+  if(cur.ticks%20===0){ evaluate(); save(); }
+}
+function stopGame(fromPop){
+  if(!cur) return;
+  clearInterval(timer); frame.removeAttribute('srcdoc'); frame.src='about:blank';
+  if(cur.blob) URL.revokeObjectURL(cur.src);
+  cur=null; $('#player').hidden=true; document.body.classList.remove('playing'); leaveImmersive();
+  if(fromPop) pushed=false; else popLayer();
+  evaluate(); save(); render();
+}
+window.addEventListener('message',function(e){
+  if(!cur||e.source!==frame.contentWindow) return;
+  var m=e.data; if(!m||typeof m!=='object'||!m.hub) return;
+  var g=cur.g;
+  if(m.hub==='exit'){ stopGame(); return; }
+  if(m.hub==='achievement'){
+    var id=String(m.id||'').slice(0,40); if(!id) return;
+    var bag=S.gameAch[g.id]=S.gameAch[g.id]||{};
+    if(bag[id]||Object.keys(bag).length>=60) return;
+    var xp=Math.max(0,Math.min(50,parseInt(m.xp,10)||10));
+    bag[id]={title:String(m.title||id).slice(0,50),desc:String(m.desc||'').slice(0,120),xp:xp,t:Date.now()};
+    S.xp+=xp; toast('⭐ '+bag[id].title+'  +'+xp+' XP'); evaluate(); save();
+  } else if(m.hub==='progress'){
+    var r=applySync(m.code); if(r&&r.add) toast('⭐ '+r.add+' new from '+r.g.name);
+  } else if(m.hub==='score'){
+    var v=Number(m.value);
+    if(isFinite(v)&&(g.best==null||v>g.best)){ g.best=v; save(); toast('New best score: '+v); }
+  }
+},false);
+
+/* ---------- backup ---------- */
+async function exportData(){
+  try{
+    var files={}, ids=Array.from(fileSet);
+    for(var i=0;i<ids.length;i++){ var b=await DB.get(ids[i]); if(b) files[ids[i]]=await new Blob([b]).text(); }
+    var blob=new Blob([JSON.stringify({app:'playhub',v:1,state:S,files:files})],{type:'application/json'});
+    if(window.AndroidBridge && window.AndroidBridge.saveFile){
+      var fr=new FileReader();
+      fr.onload=function(){ try{ window.AndroidBridge.saveFile('playhub-backup.json',String(fr.result).split(',')[1],'application/json'); }catch(e){ toast('Could not save the backup'); } };
+      fr.readAsDataURL(blob); return;
+    }
+    var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='playhub-backup.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },5000);
+    toast('Backup saved');
+  }catch(e){ toast('Backup failed'); }
+}
+async function restoreFile(ev){
+  var f=ev.target.files[0]; if(!f) return;
+  try{
+    var o=JSON.parse(await f.text());
+    if(!o||o.app!=='playhub'||!o.state) throw 0;
+    S=o.state; var d=defaults(); for(var k in d){ if(S[k]==null) S[k]=d[k]; }
+    fileSet=new Set();
+    for(var id in (o.files||{})){ await DB.put(id,new Blob([o.files[id]],{type:'text/html'})); fileSet.add(id); }
+    save(); render(); toast('Backup restored');
+  }catch(e){ toast('That isn’t a Play Hub backup'); }
+}
+function resetAll(){
+  /* progress only: games, saved files, friends and settings stay */
+  S.xp=0; S.stats=defaults().stats; S.unlocked={};
+  var keep={};
+  S.games.forEach(function(g){
+    var gift=(S.gameAch[g.id]||{}).prereg;
+    if(gift){ keep[g.id]={prereg:gift}; S.xp+=gift.xp; }
+    g.launches=0; g.playSec=0; g.last=0; g.best=null; delete g.sum; delete g.metrics; delete g.synced;
+  });
+  S.gameAch=keep;
+  try{ Object.keys(localStorage).forEach(function(k){ if(k.indexOf('playhub')!==0&&k.indexOf('hub_prereg_')!==0) localStorage.removeItem(k); }); }catch(e){}
+  save(); closeSheet(); render(); toast('Progress erased');
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){
+  var nb=e.target.closest('#nav button');
+  if(nb){ tab=nb.getAttribute('data-tab'); render(); window.scrollTo(0,0); return; }
+  var el=e.target.closest('[data-act]'); if(!el) return;
+  var act=el.getAttribute('data-act'), id=el.getAttribute('data-id'), v=el.getAttribute('data-v');
+  if(act==='scrim'){ if(e.target===el) closeSheet(); return; }
+  switch(act){
+    case 'play': play(id); break;
+    case 'add': if(!isOwner()){ toast('Only the owner can add games'); break; } gameSheet(null); break;
+    case 'edit': gameSheet(id); break;
+    case 'close': closeSheet(); break;
+    case 'pick-emoji': $('#gemoji').value=v; break;
+    case 'pick-color':
+      draft.color=v; var sw=document.querySelectorAll('.panel .sw'); for(var i=0;i<sw.length;i++) sw[i].classList.toggle('sel',sw[i].getAttribute('data-v')===v); break;
+    case 'src':
+      draft.type=v; $('#srcFile').hidden=v!=='file'; $('#srcLink').hidden=v!=='link';
+      var sg=document.querySelectorAll('.seg .btn'); for(var j=0;j<sg.length;j++) sg[j].classList.toggle('on',sg[j].getAttribute('data-v')===v); break;
+    case 'save-game': saveGame(); break;
+    case 'del-game':
+      if(!isOwner()){ toast('Only the owner can delete games'); break; }
+      var dg=gameById(draft.id); if(!dg) break;
+      if(feedRepo()){
+        openSheet('<h2>Delete “'+esc(dg.name)+'”?</h2><p class="note" style="margin-bottom:14px">Delete it for everyone and remove it from the feed, or only from this phone. Your XP stays.</p><div class="row"><button class="btn pink" data-act="del-all" data-id="'+dg.id+'">Delete for everyone</button><button class="btn ghost" data-act="del-me" data-id="'+dg.id+'">Only this phone</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+      } else {
+        confirmSheet('Delete '+dg.name+'?','This removes it and its achievements from the hub. Your XP stays.','Delete',function(){ removeLocal(draft.id,false); closeSheet(); render(); });
+      } break;
+    case 'del-me': removeLocal(id,true); closeSheet(); render(); toast('Deleted from this phone'); break;
+    case 'del-all':
+      (async function(){
+        var dn=gameById(id); toast('Deleting '+(dn?dn.name:'game')+'…');
+        try{ await unshareGame(id); removeLocal(id,false); closeSheet(); render(); toast('Deleted for everyone'); }
+        catch(err){ toast('Could not delete: '+(err&&err.message?err.message:'error')); }
+      })(); break;
+    case 'confirm-yes': if(confirmFn){ var fn=confirmFn; confirmFn=null; fn(); } break;
+    case 'avatar': S.me.avatar=v; evaluate(); save(); render(); break;
+    case 'mecolor': S.me.color=v; save(); render(); break;
+    case 'addfriend': addFriendSheet(); break;
+    case 'save-friend': saveFriend(); break;
+    case 'friend': friendSheet(id); break;
+    case 'rm-friend': S.friends.forEach(function(f){ if(f.id===id&&f.fu&&window.PH.unfriend) window.PH.unfriend(f.fu); }); S.friends=S.friends.filter(function(f){ return f.id!==id; }); save(); closeSheet(); render(); break;
+    case 'copycode': copyText(myCode()); break;
+    case 'sync': syncSheet(); break;
+    case 'paste-sync': pasteSync(); break;
+    case 'do-sync':
+      var r=applySync($('#scode').value);
+      if(r.err){ toast(r.err); break; }
+      closeSheet(); render(); toast('Synced '+r.g.name+(r.add?' · +'+r.add+' achievements':'')); break;
+    case 'dl': downloadGame(id); break;
+    case 'feed-check': checkFeed(false); break;
+    case 'feed-save':
+      var rp=parseRepo($('#feedrepo').value); if(!rp){ toast('Write it like name/repo'); break; }
+      try{ localStorage.setItem('playhub_feed',rp); }catch(e){}
+      var tk=$('#ownertoken'); if(tk&&tk.value.trim()){ try{ localStorage.setItem('playhub_owner',tk.value.trim()); }catch(e){} toast('Owner mode is on'); }
+      render(); checkFeed(false); break;
+    case 'owner-off': try{ localStorage.removeItem('playhub_owner'); }catch(e){} render(); toast('Owner mode is off'); break;
+    case 'share-yes': closeSheet(); shareGame(id); break;
+    case 'share-no': closeSheet(); break;
+    case 'share-edit': closeSheet(); shareGame(id); break;
+    case 'q-new': questSheet(); break;
+    case 'q-create': createQuest(); evaluate(); save(); render(); break;
+    case 'q-join': joinQuestSheet(); break;
+    case 'q-join-go': joinQuest(); evaluate(); save(); render(); break;
+    case 'q-share': copyText(qCode(S.quests[id])); toast('Quest code copied'); break;
+    case 'q-mycode': var qq=S.quests[id]; copyText('QP1.'+b64(JSON.stringify({q:id,u:S.me.id,n:S.me.name,v:myQuestVal(qq),t:Date.now()}))); toast('Progress code copied'); break;
+    case 'q-add': addQuestProgressSheet(id); break;
+    case 'q-add-go': addQuestProgress(id); break;
+    case 'q-claim': claimQuest(id); evaluate(); save(); render(); break;
+    case 'q-del': delete S.quests[id]; save(); render(); break;
+    case 'awsel': awSel=id; render(); break;
+    case 'sdk': sdkSheet(); break;
+    case 'copy-sdk': copyText(sdkText); break;
+    case 'export': exportData(); break;
+    case 'reset': confirmSheet('Erase progress?','This deletes your achievements, XP and game progress. Your games and friends stay. It can’t be undone.','Erase',resetAll); break;
+  }
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){ if($('#sheetHost').firstChild) closeSheet(); else if(cur) stopGame(); }
+  if((e.key==='Enter'||e.key===' ') && e.target.classList && e.target.classList.contains('addcard')){ e.preventDefault(); gameSheet(null); }
+});
+document.addEventListener('change',function(e){
+  if(e.target.getAttribute && e.target.getAttribute('data-field')==='name'){
+    setName(e.target.value); render();
+  }
+});
+
+/* ---------- bundled games ---------- */
+var BUNDLED=[{"id": "bingrid", "url": "games/bingrid.html", "name": "רשת בינארית", "emoji": "🔢", "color": "#3b6cff"}, {"id": "morse", "url": "games/morse.html", "name": "Learn Morse code", "emoji": "📡", "color": "#1fb5a0"}, {"id": "brick", "url": "games/brick.html", "name": "Brick builder", "emoji": "🧱", "color": "#ff8a3d"}, {"id": "putin", "url": "games/putin.html", "name": "Putin place", "emoji": "🏠", "color": "#e5484d"}, {"id": "vault", "url": "games/vault.html", "name": "העונה הראשונה", "emoji": "🎭", "color": "#8a5cff"}];
+function b64blob(b){ var bin=atob(b), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:'text/html'}); }
+async function seedBundled(){
+  S.seeded=S.seeded||{};
+  S.games.forEach(function(g){
+    if(g.name==='רשת בינארית: העונה הראשונה') g.name='רשת בינארית';
+    else if(g.name==='כספת דמויות'||g.name==='כספת דמויות: העונה הראשונה') g.name='העונה הראשונה';
+  });
+  for(var i=0;i<BUNDLED.length;i++){
+    var b=BUNDLED[i], g=gameById(b.id);
+    if(g){
+      g.type='link'; g.url=b.url; delete g.fileName; delete g.size;
+      fileSet.delete(b.id); S.seeded[b.id]=1; continue;
+    }
+    if(S.seeded[b.id]) continue;
+    S.games.push({id:b.id,name:b.name,emoji:b.emoji,color:b.color,type:'link',url:b.url,launches:0,playSec:0,last:0,best:null,added:Date.now()});
+    S.seeded[b.id]=1;
+  }
+  S.games.forEach(function(g){ if(g.type==='app') g.type='file'; delete g.pkg; });
+  delete S.inhub;
+  save();
+}
+
+/* ---------- game progress codes ---------- */
+function syncSheet(){
+  openSheet('<h2>Sync a game</h2><p class="note" style="margin-bottom:12px">In the game, tap the 🔗 button, copy the code, then paste it here.</p>'+
+    '<div class="field"><label for="scode">Progress code</label><textarea id="scode" placeholder="PH2...." autocapitalize="off" spellcheck="false"></textarea></div>'+
+    '<div class="row"><button class="btn blue" data-act="do-sync">Import</button><button class="btn ghost" data-act="paste-sync">Paste</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+function applySync(raw){
+  var o;
+  try{
+    raw=String(raw||'').replace(/\s+/g,'');
+    if(raw.indexOf('PH2.')!==0) throw 0;
+    o=JSON.parse(unb64(raw.slice(4)));
+    if(!o||typeof o.g!=='string') throw 0;
+  }catch(e){ return {err:'That doesn’t look like a game code'}; }
+  var g=gameById(o.g);
+  if(!g) return {err:'That game isn’t in your library'};
+  var bag=S.gameAch[g.id]=S.gameAch[g.id]||{}, add=0, list=Array.isArray(o.a)?o.a:[];
+  list.slice(0,400).forEach(function(a){
+    if(!Array.isArray(a)) return;
+    var id=String(a[0]||'').slice(0,40);
+    if(!id||bag[id]||Object.keys(bag).length>=500) return;
+    var ce=catEntry(g.id,id), hx=ce?hxpOf(ce[4]):5;
+    bag[id]={title:String(a[1]||id).slice(0,50),desc:String(a[2]||'').slice(0,120),xp:hx,t:Date.now()};
+    S.xp+=hx; add++;
+  });
+  g.sum=(Array.isArray(o.s)?o.s:[]).slice(0,8).map(function(x){ return String(x).slice(0,80); });
+  g.synced=Date.now();
+  if(o.m&&typeof o.m==='object'){ var mm={}; Object.keys(o.m).slice(0,12).forEach(function(k){ var x=Number(o.m[k]); if(isFinite(x)) mm[String(k).slice(0,20)]=x; }); g.metrics=mm; }
+  var bs=Number(o.b); if(isFinite(bs)&&o.b!=null&&(g.best==null||bs>g.best)) g.best=bs;
+  evaluate(); save();
+  return {g:g,add:add};
+}
+async function pasteSync(){
+  try{ var t=await navigator.clipboard.readText(); $('#scode').value=t; }
+  catch(e){ toast('Long-press the box and choose Paste'); }
+}
+
+/* ---------- account, profiles, coming soon ---------- */
+var WEEK=7*864e5;
+function hubName(){ try{ localStorage.setItem('hub_name',S.me.name); }catch(e){} }
+function setName(v){
+  v=String(v||'').trim().slice(0,16); if(!v||v===S.me.name) return;
+  var left=(S.nameAt||0)+WEEK-Date.now();
+  if(left>0){ toast('You can change your name in '+Math.ceil(left/864e5)+' days'); return; }
+  S.me.name=v; S.nameAt=Date.now(); hubName(); evaluate(); save();
+}
+function accountCode(){
+  var ls={}; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k!==KEY&&k!=='playhub_owner') ls[k]=localStorage.getItem(k); }
+  return 'PHA1.'+b64(JSON.stringify({state:S,ls:ls}));
+}
+function restoreAccount(t){
+  try{
+    t=String(t).trim(); var o=t.charAt(0)==='{'?JSON.parse(t):JSON.parse(unb64(t.replace(/\s+/g,'').replace(/^PHA1\./,'')));
+    if(!o.state||!o.state.me) throw 0;
+    for(var k in o.ls||{}) if(k!=='playhub_owner') localStorage.setItem(k,o.ls[k]);
+    o.state.onboarded=1; S=o.state; save(); hubName(); location.reload();
+  }catch(e){ toast('That code or file doesn’t look right'); }
+}
+function restoreBox(){ return '<textarea id="acode" placeholder="PHA1...." style="width:100%;margin:8px 0"></textarea><div class="row"><button class="btn blue" data-x="restore">Restore</button><label class="btn ghost">Upload file<input type="file" id="afile" hidden></label></div>'; }
+function gate(step){
+  var el=$('#gate'); if(!el){ el=document.createElement('div'); el.id='gate'; el.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:48px 16px'; document.body.appendChild(el); }
+  el.innerHTML='<div class="card pad">'+(step==='new'?'<h2>Choose your name</h2><p class="note">It is used in every game. You can change it once every 7 days.</p><input type="text" id="gn" maxlength="16" dir="auto" style="width:100%;margin:8px 0"><button class="btn blue" data-x="create">Start</button>'
+    :step==='old'?'<h2>Restore your account</h2>'+restoreBox()+'<button class="btn ghost" data-x="gate" style="margin-top:8px">Back</button>'
+    :'<h2 style="text-align:center">Welcome to PlayHub</h2><div class="row" style="justify-content:center"><button class="btn blue" data-cloud>☁️ Sign in</button></div>')+'</div>';
+  var c=el.querySelector('[data-cloud]'); if(c) c.onclick=function(){ window.PH&&window.PH.signIn?window.PH.signIn():toast('No connection yet, open the website and try again'); };
+}
+function mySnapshot(){
+  var g={}; S.games.forEach(function(x){ g[x.id]={n:x.name,t:x.playSec||0,l:x.launches||0,a:Object.keys(S.gameAch[x.id]||{}).slice(0,80)}; });
+  return {h:Object.keys(S.unlocked),g:g};
+}
+function achTitle(gid,id){ var c=catEntry(gid,id), b=(S.gameAch[gid]||{})[id]; return c?c[2]:b?b.title:id; }
+function friendSheet(fid){
+  var f=S.friends.filter(function(x){ return x.id===fid; })[0]; if(!f) return;
+  var me=mySnapshot(), s=f.snap||{h:[],g:{}};
+  var h='<h2>'+esc(f.avatar+' '+f.name)+'</h2><p class="note">Level '+lvl(f.xp)+' (you '+lvl(S.xp)+') · '+f.xp+' XP (you '+S.xp+') · updated '+ago(f.updated)+'</p>';
+  if(!f.snap) h+='<p class="note">Ask your friend for a new friend code to see the details.</p>';
+  Object.keys(s.g).forEach(function(id){
+    var a=s.g[id], m=me.g[id]||{t:0,l:0,a:[]}, c=CAT[id];
+    h+='<details class="note" style="margin-top:8px"><summary><b>'+esc(a.n)+'</b><br>'+esc(f.name)+': '+fmtTime(a.t)+', '+a.a.length+(c?'/'+c.length:'')+' tasks<br>You: '+fmtTime(m.t)+', '+m.a.length+(c?'/'+c.length:'')+' tasks</summary>'+
+      a.a.map(function(k){ return '<div dir="auto">'+(m.a.indexOf(k)>-1?'✅ both · ':'▫️ only '+esc(f.name)+' · ')+esc(achTitle(id,k))+'</div>'; }).join('')+'</details>';
+  });
+  h+='<p class="lbl">Hub tasks</p>'+HUB.map(function(a){ var x=s.h.indexOf(a.id)>-1, y=!!S.unlocked[a.id]; return x||y?'<div class="note">'+esc(a.title)+': '+esc(f.name)+' '+(x?'✅':'—')+' · you '+(y?'✅':'—')+'</div>':''; }).join('');
+  openSheet(h+'<div class="row" style="margin-top:12px"><button class="btn ghost" data-act="close">Close</button><button class="btn pink" data-act="rm-friend" data-id="'+esc(f.id)+'">Remove</button></div>');
+}
+function cleanSnap(p){
+  if(!p||!Array.isArray(p.h)||!p.g) return null; var g={};
+  Object.keys(p.g).slice(0,30).forEach(function(k){ var x=p.g[k]||{}; g[String(k).slice(0,40)]={n:String(x.n||'Game').slice(0,30),t:+x.t||0,l:+x.l||0,a:(Array.isArray(x.a)?x.a:[]).slice(0,80).map(function(v){ return String(v).slice(0,40); })}; });
+  return {h:p.h.map(String),g:g};
+}
+function reward(g){
+  if(!g.prereg) return;
+  var bag=S.gameAch[g.id]=S.gameAch[g.id]||{}; if(bag.prereg) return;
+  bag.prereg={title:'🎁 '+(g.reward||'Pre-register gift')+' (Limited)',desc:'Pre-registered before release',xp:30,t:Date.now()}; S.xp+=30;
+  try{ localStorage.setItem('hub_prereg_'+g.id,'1'); }catch(e){}
+  toast('🎁 You got a limited reward in '+g.name);
+}
+async function publishSoon(g){
+  if(!isOwner()||!feedRepo()){ toast('Set the feed and owner key first (Me tab)'); return false; }
+  try{
+    var gj=await ghGet('games.json'), data={v:1,games:[]};
+    if(gj&&gj.content) data=JSON.parse(unb64(gj.content.replace(/\n/g,'')));
+    data.games=(data.games||[]).filter(function(x){ return x.id!==g.id; });
+    data.games.push({id:g.id,name:g.name,emoji:g.emoji,color:g.color,soon:true,reward:g.reward,date:g.date||''});
+    await ghPut('games.json',b64(JSON.stringify(data,null,1)),'Coming soon');
+    g.soon=true; save(); render(); toast('Coming soon is now visible to friends'); return true;
+  }catch(e){ toast('Could not publish: '+e.message); return false; }
+}
+function outText(d){
+  var p=d.split('-'), day=new Date(+p[0],p[1]-1,+p[2]), now=new Date(); now.setHours(0,0,0,0);
+  var n=Math.round((day-now)/86400000), when=day.toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  return n>1?'Out '+when+' ('+n+' days)':n===1?'Out tomorrow':n===0?'Out today':'Coming any day';
+}
+function soonSheet(id){
+  var g=id&&gameById(id);
+  openSheet('<h2>Coming soon</h2>'+(g?'':'<div class="field"><label>Game name</label><input type="text" id="sn" maxlength="30"></div>')+'<div class="field"><label>Limited reward for pre-register</label><input type="text" id="sr" maxlength="30" placeholder="Golden skin"></div><div class="field"><label>Release date</label><input type="date" id="sd" value="'+esc(g&&g.date||'')+'"></div><div class="row"><button class="btn blue" data-x="soon-go" data-id="'+(id||'')+'">Publish</button><button class="btn ghost" data-act="close">Cancel</button></div>');
+}
+document.addEventListener('visibilitychange',function(){ if(!document.hidden&&feedRepo()) checkFeed(true); });
+document.addEventListener('click',async function(e){
+  var t=e.target.closest&&e.target.closest('[data-x]'); if(!t) return;
+  var x=t.getAttribute('data-x'), id=t.getAttribute('data-id'), g=id&&gameById(id);
+  if(x==='gate') gate(t.getAttribute('data-v'));
+  else if(x==='create'){ var n=$('#gn').value.trim().slice(0,16); if(!n){ toast('Write a name'); return; } S.me.name=n; S.nameAt=Date.now(); S.onboarded=1; hubName(); evaluate(); save(); $('#gate').remove(); render(); }
+  else if(x==='restore') restoreAccount($('#acode').value);
+  else if(x==='account') copyText(accountCode());
+  else if(x==='login') openSheet('<h2>Restore your account</h2>'+restoreBox());
+  else if(x==='prereg'){ g.prereg=1; save(); render(); toast('Registered! The reward arrives at release'); }
+  else if(x==='soon') soonSheet(id);
+  else if(x==='soon-go'){
+    var r=$('#sr').value.trim()||'Limited gift';
+    if(!g){ var nm=$('#sn').value.trim(); if(!nm){ toast('Write a name'); return; } g={id:uid(),name:nm,emoji:'🎮',color:'#8a5cff',type:'file',launches:0,playSec:0,last:0,best:null,added:Date.now()}; if(!isOwner()||!feedRepo()){ toast('Set the feed and owner key first (Me tab)'); return; } S.games.push(g); }
+    g.reward=r; g.date=$('#sd').value; closeSheet(); await publishSoon(g);
+  }
+  else if(x==='release'){
+    if(fileSet.has(id)){ await shareGame(id); return; }
+    var i=document.createElement('input'); i.type='file'; i.accept='.html,.htm,text/html';
+    i.onchange=async function(){ var f=i.files[0]; if(!f) return; await DB.put(id,f); fileSet.add(id); g.size=f.size; save(); await shareGame(id); };
+    i.click();
+  }
+});
+document.addEventListener('change',function(e){ if(e.target.id==='afile'&&e.target.files[0]) e.target.files[0].text().then(restoreAccount); });
+
+/* ---------- start ---------- */
+load();
+if(!S.onboarded&&S.me.name!=='Player') S.onboarded=1;
+evaluate();
+render();
+if(!S.onboarded) gate(); else { hubName(); save(); }
+window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser:function(){ gate('new'); },code:myCode,owner:false,friends:function(list){ list.forEach(function(x){ saveFriend(x[0],x[1]); }); var ids=list.map(function(x){return x[1];}); S.friends=S.friends.filter(function(f){ return !f.fu||ids.indexOf(f.fu)>-1; }); save(); if(!cur) render(); }};
+DB.open().then(function(){ return DB.keys(); }).then(function(keys){
+  fileSet=new Set(keys||[]); return seedBundled();
+}).then(function(){ render(); if(feedRepo()) checkFeed(true); }).catch(function(){ render(); });
+})();
+</script>
+<script type="module">
+const PH=window.PH, KEY=PH.KEY, toast=PH.toast;
+const V='https://www.gstatic.com/firebasejs/10.12.2/';
+const btn=document.createElement('button');
+btn.style.cssText='position:fixed;right:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:70;padding:10px 14px;border:0;border-radius:99px;background:#3b6cff;color:#fff;font:600 14px system-ui;box-shadow:0 2px 8px #0005';
+btn.textContent='☁️ …'; document.body.appendChild(btn); btn.className='ph-cloud';
+document.head.insertAdjacentHTML('beforeend','<style>#gate:has([data-cloud]){display:flex;flex-direction:column;justify-content:center}body:has(#gate) .ph-cloud{display:none}</style>');
+new MutationObserver(()=>btn.hidden=document.body.classList.contains('playing')).observe(document.body,{attributes:true,attributeFilter:['class']});
+try{
+  const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
+  const app=A.initializeApp({apiKey:"AIzaSyAXbHvTg4AWtz4j3PSCvW1Cwg3eZ_D7iJ8",authDomain:"playhub-f70cf.firebaseapp.com",projectId:"playhub-f70cf",storageBucket:"playhub-f70cf.firebasestorage.app",messagingSenderId:"612003068183",appId:"1:612003068183:web:a81d70203ed29de0bbdf52"});
+  const auth=U.getAuth(app), db=F.getFirestore(app);
+  let user=null, ready=false, busy=false, last='';
+  const ref=()=>F.doc(db,'saves',user.uid);
+  const mark=t=>localStorage.setItem('ph_sync',user.uid+'|'+t);
+  function snapshot(){
+    const ls={};
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k!==KEY&&k!=='playhub_owner'&&k!=='ph_sync'&&!k.startsWith('firebase')) ls[k]=localStorage.getItem(k); }
+    return JSON.stringify({state:PH.S,ls});
+  }
+  async function push(force){
+    if(!user||busy||(!ready&&!force)||!PH.S.onboarded) return;
+    const data=snapshot(); if(data===last&&!force) return;
+    busy=true;
+    try{
+      if(!force){
+        const c=await F.getDocFromServer(ref());
+        if(c.exists()&&localStorage.getItem('ph_sync')!==user.uid+'|'+c.data().t){ ready=false; btn.textContent='☁️ Newer save, tap'; return; }
+      }
+      if(new Blob([data]).size>950000){ btn.textContent='⚠️ Save too big'; return; }
+      const t=Date.now(); await F.setDoc(ref(),{t,data}); mark(t); last=data; ready=true; btn.textContent='☁️ Saved';
+    }catch(e){ btn.textContent='⚠️ Not saved'; toast('Cloud save failed: '+(e.code||e.message)); }
+    finally{ busy=false; }
+  }
+  async function sync(){
+    try{
+      const c=await F.getDocFromServer(ref());
+      if(!c.exists()){ if(!PH.S.onboarded) PH.newUser(); else await push(true); return; }
+      const {t,data}=c.data();
+      if(localStorage.getItem('ph_sync')===user.uid+'|'+t){ ready=true; btn.textContent='☁️ Saved'; await push(); return; }
+      if(!PH.S.onboarded){ mark(t); PH.restore(data); }
+      else if(confirm('Found a cloud save from '+new Date(t).toLocaleString()+'.\nOK = load it on this device.')){ mark(t); PH.restore(data); }
+      else if(PH.S.onboarded&&confirm('Replace the cloud save with what is on this device? The old cloud save will be lost.')) await push(true);
+      else btn.textContent='☁️ Sync off, tap';
+    }catch(e){ btn.textContent='⚠️ Tap to retry'; toast('Cloud error: '+(e.code||e.message)); }
+  }
+  btn.onclick=async()=>{
+    if(!user){ try{ await U.signInWithPopup(auth,new U.GoogleAuthProvider()); }catch(e){ toast('Sign-in failed: '+e.code); } }
+    else if(ready) await push();
+    else await sync();
+  };
+  PH.signIn=()=>btn.onclick();
+  U.onAuthStateChanged(auth,u=>{ user=u; ready=false; if(u) sync(); else btn.textContent='☁️ Sign in'; });
+  setInterval(push,30000);
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) push(); });
+
+  const me=()=>user.uid, fail=e=>toast('Error: '+(e.code||e.message));
+  const chip=(y)=>{const b=document.createElement('button');b.style.cssText=btn.style.cssText+';bottom:'+y+'px';b.hidden=true;document.body.appendChild(b);return b;};
+  const rq=chip(136), ml=chip(188); let reqs=[], mail=[], subs=[];
+  PH.request=async o=>{
+    if(!user){toast('Sign in first (☁️)');return;}
+    if(o.f===me()){toast('That’s your own code');return;}
+    try{await F.setDoc(F.doc(db,'requests',me()+'_'+o.f),{from:me(),to:o.f,code:PH.code()});toast('Friend request sent');}
+    catch(e){e.code==='permission-denied'?toast('Request already sent'):fail(e);}
+  };
+  PH.unfriend=async u=>{if(!user)return;try{const b=F.writeBatch(db);b.delete(F.doc(db,'players',me(),'friends',u));b.delete(F.doc(db,'players',u,'friends',me()));await b.commit();}catch(e){fail(e);}};
+  PH.idea=async(g,t)=>{
+    if(!user){toast('Sign in first (☁️)');return false;}
+    try{await F.addDoc(F.collection(db,'ownerMail'),{from:me(),n:PH.S.me.name,g:g.name,t:t.slice(0,500),ts:Date.now()});toast('Sent to the owners');return true;}
+    catch(e){fail(e);return false;}
+  };
+  rq.onclick=async()=>{
+    for(const d of reqs.slice()){
+      const u=d.data().from; let n='Someone';
+      try{n=JSON.parse(decodeURIComponent(escape(atob(d.data().code.slice(4))))).n;}catch(e){}
+      try{
+        if(confirm(n+' sent you a friend request. Accept?')){
+          const b=F.writeBatch(db);
+          b.set(F.doc(db,'players',me(),'friends',u),{code:d.data().code});
+          b.set(F.doc(db,'players',u,'friends',me()),{code:PH.code()});
+          b.delete(d.ref); await b.commit();
+        } else if(confirm('Decline the request from '+n+'?')) await F.deleteDoc(d.ref);
+      }catch(e){fail(e);}
+    }
+  };
+  ml.onclick=async()=>{
+    if(!mail.length){ prompt('Your owner ID (add it in Firestore, collection owners):',me()); return; }
+    for(const d of mail.slice()){ const x=d.data(); if(confirm(x.n+' · '+x.g+'\n\n'+x.t+'\n\nOK = done (removes it for all owners)')) await F.deleteDoc(d.ref).catch(fail); }
+  };
+  U.onAuthStateChanged(auth,u=>{
+    subs.forEach(f=>f()); subs=[]; rq.hidden=ml.hidden=true; reqs=[]; mail=[];
+    if(!u){localStorage.removeItem('ph_uid');return;}
+    localStorage.setItem('ph_uid',u.uid);
+    subs.push(F.onSnapshot(F.query(F.collection(db,'requests'),F.where('to','==',u.uid)),s=>{reqs=s.docs;rq.hidden=!reqs.length;rq.textContent='📨 '+reqs.length+' request(s)';},fail));
+    subs.push(F.onSnapshot(F.collection(db,'players',u.uid,'friends'),s=>{ if(s.metadata.fromCache)return; PH.friends(s.docs.map(d=>[d.data().code,d.id])); },fail));
+    if(PH.owner) subs.push(F.onSnapshot(F.collection(db,'ownerMail'),s=>{mail=s.docs;ml.hidden=false;ml.textContent='💡 '+mail.length;},()=>{mail=[];ml.hidden=false;ml.textContent='💡 Owner ID';}));
+  });
+}catch(e){ btn.textContent='☁️ Offline'; }
+</script>
+</body>
+</html>
