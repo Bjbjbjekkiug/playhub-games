@@ -838,7 +838,9 @@ function drawPage(){
     if(!g.soon&&playable(g)) h+='<div class="row"><button class="btn blue" data-pg="play">Play</button></div>';
     if(own) h+='<div class="row"><button class="btn ghost" data-pg="edit">Edit page</button></div>';
     h+='<h2>Ideas to change or add</h2>';
-    if(own) h+=(g.ideas||[]).map(function(x,n){ return '<p dir="auto"><b>'+esc(x.n)+':</b> '+esc(x.t)+' <button class="btn ghost sm" data-pg="del" data-n="'+n+'">✓ Done</button></p>'; }).join('')||'<p class="note">No ideas yet</p>';
+    var cm=((window.PH&&window.PH.mail)||[]).filter(function(x){ return x.g===g.name; });
+    if(own) h+=cm.map(function(x){ return '<p dir="auto"><b>'+esc(x.n)+':</b> '+esc(x.t)+' <button class="btn ghost sm" data-done="'+esc(x.id)+'">✓ Done</button></p>'; }).join('');
+    if(own) h+=(g.ideas||[]).map(function(x,n){ return '<p dir="auto"><b>'+esc(x.n)+':</b> '+esc(x.t)+' <button class="btn ghost sm" data-pg="del" data-n="'+n+'">✓ Done</button></p>'; }).join('')||(cm.length?'':'<p class="note">No ideas yet</p>');
     h+='<div class="field"><textarea id="idea" dir="auto" rows="2" placeholder="'+(own?'Paste a friend’s idea code, or write your own':'What would make it more fun?')+'"></textarea></div><div class="row"><button class="btn blue" data-pg="idea">'+(own?'Add':'Send to owner')+'</button></div>';
   }
   openSheet('<div style="max-height:75vh;overflow-y:auto">'+h+'</div><div class="row"><button class="btn ghost" data-act="close">Close</button></div></div>');
@@ -1380,6 +1382,7 @@ try{
     else await sync();
   };
   PH.signIn=()=>btn.onclick();
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-done]'); if(!b||!user)return; F.deleteDoc(F.doc(db,'ownerMail',b.dataset.done)).then(()=>b.parentElement.remove()).catch(x=>toast('Error: '+x.code));},true);
   U.onAuthStateChanged(auth,u=>{ user=u; ready=false; if(u) sync(); else btn.textContent='☁️ Sign in'; });
   setInterval(push,30000);
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) push(); });
@@ -1423,7 +1426,7 @@ try{
     localStorage.setItem('ph_uid',u.uid);
     subs.push(F.onSnapshot(F.query(F.collection(db,'requests'),F.where('to','==',u.uid)),s=>{reqs=s.docs;rq.hidden=!reqs.length;rq.textContent='📨 '+reqs.length+' request(s)';},fail));
     subs.push(F.onSnapshot(F.collection(db,'players',u.uid,'friends'),s=>{ if(s.metadata.fromCache)return; PH.friends(s.docs.map(d=>[d.data().code,d.id])); },fail));
-    if(PH.owner) subs.push(F.onSnapshot(F.collection(db,'ownerMail'),s=>{mail=s.docs;ml.hidden=false;ml.textContent='💡 '+mail.length;},()=>{mail=[];ml.hidden=false;ml.textContent='💡 Owner ID';}));
+    if(PH.owner) subs.push(F.onSnapshot(F.collection(db,'ownerMail'),s=>{mail=s.docs;PH.mail=mail.map(d=>Object.assign({id:d.id},d.data()));ml.hidden=false;ml.textContent='💡 '+mail.length;},()=>{mail=[];ml.hidden=false;ml.textContent='💡 Owner ID';}));
   });
 }catch(e){ btn.textContent='☁️ Offline'; }
 </script>
