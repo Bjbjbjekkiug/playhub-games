@@ -153,7 +153,6 @@ body.playing #nav{display:none}
 <div id="sheetHost"></div>
 <div id="player" hidden>
   <div id="pbar"><div id="ptitle"></div></div>
-  <button id="phome" type="button" aria-label="Back to hub" onclick="stopGame()" style="position:fixed;z-index:50;left:8px;top:calc(8px + env(safe-area-inset-top,0px));width:40px;height:40px;border-radius:50%;border:2px solid #1b1d3a;background:#ffd23f;font-size:18px;opacity:.85">🏠</button>
   <iframe id="pframe" title="Game"
     sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-pointer-lock allow-downloads allow-orientation-lock"
     allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope; microphone; camera"></iframe>
@@ -187,7 +186,8 @@ function load(){
   }catch(e){ persistOK=false; }
   if(!S) S=defaults();
 }
-function save(){ try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){ persistOK=false; } }
+function shareFriends(){ try{ localStorage.setItem('ph_friends',JSON.stringify((S.friends||[]).map(function(f){ return {id:f.id,uid:f.fu||'',name:f.name,avatar:f.avatar,color:f.color}; }))); }catch(e){} } /* one friend list for every game */
+function save(){ shareFriends(); try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){ persistOK=false; } }
 
 /* ---------- file storage (IndexedDB with in-memory fallback) ---------- */
 var DB={
@@ -264,6 +264,7 @@ function gameById(id){ for(var i=0;i<S.games.length;i++) if(S.games[i].id===id) 
 function feedRepo(){ return 'Bjbjbjekkiug/playhub-games'; } /* friends version: fixed feed */
 function ownerToken(){ return ''; } /* friends version: never owner */
 function isOwner(){ return !!ownerToken(); }
+function canStyleGames(){ return isOwner()||!!(window.PH&&window.PH.owner); } /* only owners may change a game's icon and color */
 function parseRepo(s){ s=String(s||'').trim().replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/,'').replace(/\/+$/,''); return /^[\w.-]+\/[\w.-]+$/.test(s)?s:''; }
 function fmtSize(n){ n=+n||0; return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB'; }
 function feedHtml(){
@@ -392,7 +393,7 @@ function popLayer(){ if(!pushed) return; pushed=false; ignorePop=true; try{ hist
 window.addEventListener('popstate',function(){
   if(ignorePop){ ignorePop=false; return; }
   /* Back is off only when the game has an exit button; otherwise it still closes the game */
-  if(cur&&(cur.noBack||BUNDLED.some(function(b){ return b.id===cur.g.id; }))){ ignorePop=true; history.forward(); return; }
+  if(cur&&cur.noBack){ ignorePop=true; history.forward(); return; }
   pushed=false;
   if(cur) stopGame(true); else if($('#sheetHost').firstChild) closeSheet(true);
 });
@@ -658,7 +659,7 @@ function viewMe(){
     '<div class="stat"><span>Total play time</span><b>'+fmtTime(S.stats.playSec)+'</b></div>'+
     '<div class="stat"><span>Achievements</span><b>'+achCount()+'</b></div></div>';
   h+=feedHtml();
-  h+='<div class="sec"><h2>Account</h2></div><div class="card pad"><p class="note">Saves your progress, friends and game data in one code. Keep it to get your account back on a new phone.</p><div class="row"><button class="btn blue" data-x="account">Copy account code</button><button class="btn ghost" data-x="login">Restore</button></div></div>';
+  h+='<div class="sec"><h2>Account</h2></div><div class="card pad"><p class="note">Saves your progress, friends and game data in one code. Keep it to get your account back on a new phone.</p><div class="row"><button class="btn blue" data-x="account">Copy account code</button><button class="btn ghost" data-x="login">Restore</button></div><div class="row" style="margin-top:10px"><button class="btn ghost" data-x="signout">☁️ Sign out</button></div></div>';
   h+='<div class="sec"><h2>Reset</h2></div><div class="card pad"><button class="btn pink" data-act="reset">Erase progress</button></div>';
   return h;
 }
@@ -692,9 +693,10 @@ function gameSheet(id){
   if(g){
     draft={id:id,color:g.color,type:g.type,file:null,simple:true};
     openSheet('<h2>Edit game</h2>'+
-      '<div class="field"><label for="gname">Name</label><input type="text" id="gname" maxlength="30" value="'+esc(g.name)+'"></div>'+
-      '<div class="field"><label for="gemoji">Icon</label><input type="text" id="gemoji" maxlength="4" value="'+esc(g.emoji)+'" style="margin-bottom:8px">'+
-      '<div class="picks">'+GAME_EMOJI.map(function(e){ return '<button class="pick" data-act="pick-emoji" data-v="'+e+'" aria-label="Icon '+e+'">'+e+'</button>'; }).join('')+'</div></div>'+
+      '<div class="field"><label for="gname">Name</label><input type="text" id="gname" maxlength="30" value="'+esc(g.name)+'"'+(canStyleGames()?'':' readonly')+'></div>'+
+      '<div class="field"><label for="gemoji">Icon</label><input type="text" id="gemoji" maxlength="4" value="'+esc(g.emoji)+'" style="margin-bottom:8px"'+(canStyleGames()?'':' readonly')+'>'+
+      (canStyleGames()?'<div class="picks">'+GAME_EMOJI.map(function(e){ return '<button class="pick" data-act="pick-emoji" data-v="'+e+'" aria-label="Icon '+e+'">'+e+'</button>'; }).join('')+'</div>':'<p class="note">🔒 Only the owners can change the game’s name, icon and color.</p>')+'</div>'+
+      (isOwner()&&BUNDLED.some(function(b){ return b.id===g.id; })?'<div class="field"><label class="btn ghost" style="display:inline-block">⬆ Update from HTML file<input type="file" id="bfile" accept=".html,.htm,text/html" hidden></label> <button class="btn ghost" id="bclr" type="button">Use repo version</button><p class="note" id="bnote" style="margin-top:8px">Replaces this game on this device until you tap Use repo version.</p></div>':'')+
       (isOwner()&&g.type==='file'?'<div class="field"><label class="btn ghost" style="display:inline-block">Choose HTML file<input type="file" id="gfile" accept=".html,.htm,text/html" hidden></label><p class="note" id="fname" style="margin-top:8px">'+(fileSet.has(g.id)?'File saved'+(g.fileName?': '+esc(g.fileName):'')+'. Choose another to replace it.':'No file yet. Choose the game’s HTML file.')+'</p></div>':'')+
       (isOwner()&&g.type==='file'&&fileSet.has(g.id)&&feedRepo()?'<div class="row" style="margin-bottom:10px"><button class="btn ghost" data-act="share-edit" data-id="'+g.id+'">Share / update for friends</button></div>':'')+'<div class="row"><button class="btn blue" data-act="save-game">Save</button><button class="btn ghost" data-act="close">Cancel</button>'+(isOwner()?'<button class="btn pink" data-act="del-game">Delete</button>':'')+'</div>');
     var f0=$('#gfile'); if(f0) f0.addEventListener('change',function(){ draft.file=f0.files[0]||null; if(draft.file) $('#fname').textContent='Selected: '+draft.file.name; });
@@ -722,7 +724,7 @@ async function saveGame(){
   var emoji=Array.from($('#gemoji').value.trim()||'🎮').slice(0,2).join('');
   if(draft.simple){
     var gg=gameById(draft.id);
-    if(gg){ gg.name=name; gg.emoji=emoji;
+    if(gg){ if(canStyleGames()){ gg.name=name; gg.emoji=emoji; }
       if(draft.file){ try{ await DB.put(gg.id,draft.file); fileSet.add(gg.id); gg.fileName=draft.file.name; gg.size=draft.file.size; S.stats.imports++; }catch(e){ toast('Could not store that file in this view'); } } }
     evaluate(); save(); closeSheet(); render(); return; }
   var url='';
@@ -922,11 +924,17 @@ async function fetchGame(url){
   }catch(e){ return null; }
   finally{ clearTimeout(to); }
 }
+document.addEventListener('change',async function(e){ var t=e.target; if(!t||t.id!=='bfile'||!t.files||!t.files[0]||!draft||!draft.id) return;
+  var txt=await t.files[0].text(); if(txt.indexOf('<')<0){ toast('That is not an HTML file'); return; }
+  try{ await DB.put('o:'+draft.id,new Blob([txt],{type:'text/html'})); toast('Updated. Open the game to see it'); }catch(x){ toast('Could not store the file'); } });
+document.addEventListener('click',async function(e){ var t=e.target; if(t&&t.id==='bclr'&&draft&&draft.id){ try{ await DB.del('o:'+draft.id); toast('Using the repo version again'); }catch(x){} } });
 var loading=false;
 async function playBundled(g,b){
   if(loading||cur) return; loading=true;
   try{
     toast('Loading '+g.name+'…');
+    var ov=null; try{ ov=await DB.get('o:'+g.id); }catch(e){}
+    if(ov){ startGame(g,URL.createObjectURL(new Blob([ov],{type:'text/html'})),true); return; }
     var t=await fetchGame(b.url);
     if(!t) t=await fetchGame('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+((g.remote&&g.remote.file)||b.url));
     var key='b:'+g.id;
@@ -1066,8 +1074,9 @@ document.addEventListener('click',function(e){
     case 'add': if(!isOwner()){ toast('Only the owner can add games'); break; } gameSheet(null); break;
     case 'edit': gameSheet(id); break;
     case 'close': closeSheet(); break;
-    case 'pick-emoji': $('#gemoji').value=v; break;
+    case 'pick-emoji': if(!canStyleGames()){ toast('Only the owners can change the icon'); break; } $('#gemoji').value=v; break;
     case 'pick-color':
+      if(!canStyleGames()){ toast('Only the owners can change the color'); break; }
       draft.color=v; var sw=document.querySelectorAll('.panel .sw'); for(var i=0;i<sw.length;i++) sw[i].classList.toggle('sel',sw[i].getAttribute('data-v')===v); break;
     case 'src':
       draft.type=v; $('#srcFile').hidden=v!=='file'; $('#srcLink').hidden=v!=='link';
@@ -1227,8 +1236,8 @@ function gate(step){
   var el=$('#gate'); if(!el){ el=document.createElement('div'); el.id='gate'; el.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:48px 16px'; document.body.appendChild(el); }
   el.innerHTML='<div class="card pad">'+(step==='new'?'<h2>Choose your name</h2><p class="note">It is used in every game. You can change it once every 7 days.</p><input type="text" id="gn" maxlength="16" dir="auto" style="width:100%;margin:8px 0"><button class="btn blue" data-x="create">Start</button>'
     :step==='old'?'<h2>Restore your account</h2>'+restoreBox()+'<button class="btn ghost" data-x="gate" style="margin-top:8px">Back</button>'
-    :'<h2 style="text-align:center">Welcome to PlayHub</h2><div class="row" style="justify-content:center"><button class="btn blue" data-cloud>☁️ Sign in</button></div>')+'</div>';
-  var c=el.querySelector('[data-cloud]'); if(c) c.onclick=function(){ window.PH&&window.PH.signIn?window.PH.signIn():toast('No connection yet, open the website and try again'); };
+    :'<h2 style="text-align:center">Welcome to PlayHub</h2><div class="row" style="justify-content:center"><button class="btn blue" data-cloud>☁️ Sign in</button></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" data-x="gate" data-v="new">Continue without signing in</button></div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn ghost" data-x="gate" data-v="old">I have an account code</button></div>')+'</div>';
+  var c=el.querySelector('[data-cloud]'); if(c) c.onclick=function(){ if(window.PH&&window.PH.signIn) window.PH.signIn(); else toast('Still loading, try again in a few seconds'); };
 }
 function mySnapshot(){
   var g={}; S.games.forEach(function(x){ g[x.id]={n:x.name,t:x.playSec||0,l:x.launches||0,a:Object.keys(S.gameAch[x.id]||{}).slice(0,80)}; });
@@ -1287,6 +1296,7 @@ document.addEventListener('click',async function(e){
   if(x==='gate') gate(t.getAttribute('data-v'));
   else if(x==='create'){ var n=$('#gn').value.trim().slice(0,16); if(!n){ toast('Write a name'); return; } S.me.name=n; S.nameAt=Date.now(); S.onboarded=1; hubName(); evaluate(); save(); $('#gate').remove(); render(); }
   else if(x==='restore') restoreAccount($('#acode').value);
+  else if(x==='signout'){ if(window.PH&&window.PH.signOut) window.PH.signOut(); else toast('You are not signed in'); }
   else if(x==='account') copyText(accountCode());
   else if(x==='login') openSheet('<h2>Restore your account</h2>'+restoreBox());
   else if(x==='prereg'){ g.prereg=1; save(); render(); toast('Registered! The reward arrives at release'); }
@@ -1338,6 +1348,11 @@ btn.style.cssText='position:fixed;right:12px;bottom:calc(84px + env(safe-area-in
 btn.textContent='☁️ …'; document.body.appendChild(btn); btn.className='ph-cloud';
 document.head.insertAdjacentHTML('beforeend','<style>#gate:has([data-cloud]){display:flex;flex-direction:column;justify-content:center}body:has(#gate) .ph-cloud{display:none}</style>');
 new MutationObserver(()=>btn.hidden=document.body.classList.contains('playing')).observe(document.body,{attributes:true,attributeFilter:['class']});
+let booting=null;
+const stub=()=>{ toast('Connecting…'); start().then(()=>{ if(PH.signIn!==stub) PH.signIn(); },e=>{ if(PH.signIn!==stub) PH.signIn(); else toast('Could not connect: '+((e&&(e.code||e.message))||e)); }); };
+PH.signIn=stub;
+function start(){ if(!booting) booting=boot().catch(e=>{ booting=null; throw e; }); return booting; }
+async function boot(){
 try{
   const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
   const app=A.initializeApp({apiKey:"AIzaSyAXbHvTg4AWtz4j3PSCvW1Cwg3eZ_D7iJ8",authDomain:"playhub-f70cf.firebaseapp.com",projectId:"playhub-f70cf",storageBucket:"playhub-f70cf.firebasestorage.app",messagingSenderId:"612003068183",appId:"1:612003068183:web:a81d70203ed29de0bbdf52"});
@@ -1377,11 +1392,19 @@ try{
     }catch(e){ btn.textContent='⚠️ Tap to retry'; toast('Cloud error: '+(e.code||e.message)); }
   }
   btn.onclick=async()=>{
-    if(!user){ try{ await U.signInWithPopup(auth,new U.GoogleAuthProvider()); }catch(e){ toast('Sign-in failed: '+e.code); } }
+    if(!user){ try{ await U.signInWithPopup(auth,new U.GoogleAuthProvider()); }catch(e){ toast('Sign-in failed: '+e.code+(e.code==='auth/unauthorized-domain'?' | Add this to Firebase authorized domains: '+(location.hostname||location.protocol):'')); } }
     else if(ready) await push();
     else await sync();
   };
   PH.signIn=()=>btn.onclick();
+  /* live link for two-player games: one small doc per player under rooms/<uidA_uidB>/p/<uid> */
+  PH.rt={ok:()=>!!user,uid:()=>user?user.uid:'',open:(fid,onMsg,onErr)=>{ if(!user||!fid) return null; const a=user.uid,key=[a,fid].sort().join('_'),mine=F.doc(db,'rooms',key,'p',a),theirs=F.doc(db,'rooms',key,'p',fid),er=e=>{try{onErr&&onErr(e.code||e.message)}catch(x){}}; let off=F.onSnapshot(theirs,s=>{try{onMsg(s.exists()?s.data():null)}catch(x){}},er); return {send:o=>{F.setDoc(mine,Object.assign({},o,{t:Date.now()})).catch(er)},close:()=>{try{off&&off()}catch(x){} off=null; try{F.deleteDoc(mine).catch(()=>{})}catch(x){}}}; }};
+  PH.signOut=async()=>{
+    if(!user){ toast('You are not signed in'); return; }
+    if(!await ask('Sign out? Your progress stays on this phone.','Sign out','Cancel')) return;
+    try{ if(ready) await push(); }catch(e){}
+    try{ await U.signOut(auth); toast('Signed out'); }catch(e){ toast('Sign-out failed: '+(e.code||e.message)); }
+  };
   document.addEventListener('click',e=>{const b=e.target.closest('[data-done]'); if(!b||!user)return; F.deleteDoc(F.doc(db,'ownerMail',b.dataset.done)).then(()=>b.parentElement.remove()).catch(x=>toast('Error: '+x.code));},true);
   U.onAuthStateChanged(auth,u=>{ user=u; ready=false; if(u) sync(); else btn.textContent='☁️ Sign in'; });
   setInterval(push,30000);
@@ -1418,7 +1441,22 @@ try{
   };
   ml.onclick=async()=>{
     if(!mail.length){ await ask('Your owner ID (add it in Firestore, collection owners):','Close','',me()); return; }
-    for(const d of mail.slice()){ const x=d.data(); if(await ask(x.n+' · '+x.g+'\n\n'+x.t,'Done (delete)','Keep')) await F.deleteDoc(d.ref).catch(fail); }
+    const d=document.createElement('dialog');
+    d.style.cssText='width:min(92vw,400px);max-height:80vh;overflow:auto;border:3px solid #6c6ad0;border-radius:20px;background:#21214a;color:#fff;padding:16px;font:16px system-ui';
+    const el=(tag,text,css,to)=>{const e=document.createElement(tag);e.textContent=text;e.style.cssText=css;to.appendChild(e);return e;};
+    const bs='padding:8px 14px;border-radius:12px;border:2px solid #6c6ad0;color:#fff;background:#3b6cff;font:600 14px system-ui';
+    el('h3','Ideas','margin:0 0 8px',d);
+    for(const m of mail){
+      const x=m.data(), g=PH.S.games.find(g=>g.name===x.g);
+      const row=el('div','','display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #6c6ad0',d);
+      el('div',(g&&g.emoji)||'🎮','font-size:36px',row);
+      const t=el('div','','flex:1;min-width:0;overflow-wrap:anywhere',row);
+      el('b',x.g+' · '+x.n,'display:block',t).dir='auto';
+      el('div',x.t,'white-space:pre-wrap',t).dir='auto';
+      el('button','✓',bs,row).onclick=()=>F.deleteDoc(m.ref).then(()=>row.remove()).catch(fail);
+    }
+    el('button','Close',bs+';margin-top:10px',d).onclick=()=>d.close();
+    d.onclose=()=>d.remove(); document.body.appendChild(d); d.showModal();
   };
   U.onAuthStateChanged(auth,u=>{
     subs.forEach(f=>f()); subs=[]; rq.hidden=ml.hidden=true; reqs=[]; mail=[];
@@ -1428,7 +1466,9 @@ try{
     subs.push(F.onSnapshot(F.collection(db,'players',u.uid,'friends'),s=>{ if(s.metadata.fromCache)return; PH.friends(s.docs.map(d=>[d.data().code,d.id])); },fail));
     if(PH.owner) subs.push(F.onSnapshot(F.collection(db,'ownerMail'),s=>{mail=s.docs;PH.mail=mail.map(d=>Object.assign({id:d.id},d.data()));ml.hidden=false;ml.textContent='💡 '+mail.length;},()=>{mail=[];ml.hidden=false;ml.textContent='💡 Owner ID';}));
   });
-}catch(e){ btn.textContent='☁️ Offline'; }
+}catch(e){ btn.textContent='☁️ Offline'; throw e; }
+}
+start().catch(()=>{});
 </script>
 </body>
 </html>
