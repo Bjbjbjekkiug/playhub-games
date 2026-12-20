@@ -5406,6 +5406,7 @@ if(hg)hg.position.y=-.55+Math.sin(t/300)*.03;
 const T=THREE,LEN=1500,KEY='d5_run';
 let SV={dlv:0,coins:0,cap:1,spd:0};try{Object.assign(SV,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{if(window.NOSV)return;try{localStorage.setItem(KEY,JSON.stringify(SV))}catch(e){}};
+window.__SVX={get:()=>SV,save:()=>save(),hud:()=>{try{dhud()}catch(e){}}};
 const en=()=>{try{return localStorage.getItem('pp_lang')==='en'}catch(e){return false}},tx=(h,g)=>en()?g:h;
 const css=document.createElement('style');css.textContent=`#gr{position:fixed;inset:0;z-index:9000;display:none;font-family:system-ui,Arial,sans-serif;color:#fff;touch-action:none;user-select:none}
 #gr canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -5533,35 +5534,40 @@ function buildFork(f){const s0=f.a+90,x=f.side*f.DX,WATER=bas(0x2bb3c0);
   a1.position.set(-f.side*4.2,5.6,0);a2.position.set(f.side*4.2,5.6,0);g.add(a1,a2);dc(g,f.a-70,0)}}
 
 function mpFriend(){try{const c=localStorage.getItem('pp_cur');if(!c||c[0]!=='m')return null;const sl=JSON.parse(localStorage.getItem('pp_slots')||'{}')[c];return sl&&sl.friend?sl.friend:null}catch(e){return null}}
-function mpStop(){if(MP&&MP.ch){try{MP.ch.close()}catch(e){}}if(GHOST){try{sc&&sc.remove(GHOST.o)}catch(e){}GHOST=null}MP=null;if(MPW){try{MPW.remove()}catch(e){}MPW=null}}
-function mpMsg(m){if(!MP||!GHOST)return;if(!m){GHOST.tgt=null;return}if(m.ph==='drive'&&m.gid===MP.gid){const first=!GHOST.tgt;GHOST.tgt={d:+m.d||0,x:+m.x||0,v:+m.v||0,y:+m.y||0,rt:Date.now()};if(first){GHOST.d=GHOST.tgt.d;GHOST.x=GHOST.tgt.x;GHOST.v=GHOST.tgt.v}}}
+function mpStop(why){if(MP&&MP.ch){try{MP.ch.send({ph:why||'leave',gid:MP.gid})}catch(e){}try{MP.ch.close()}catch(e){}}if(GHOST){try{sc&&sc.remove(GHOST.o)}catch(e){}GHOST=null}MP=null;if(MPW){try{MPW._cancel&&MPW._cancel()}catch(e){}try{MPW.remove()}catch(e){}MPW=null}}
+addEventListener('pagehide',()=>{try{mpStop()}catch(e){}});
+function mpLeft(){if(!MP||MP.left||!run)return;MP.left=1;end();setTimeout(()=>msg(tx('🚪 החבר יצא – שניכם חוזרים למוסך','🚪 Your friend left – you both go back to the garage')),900)}
+function mpMsg(m){if(!MP)return;if(m&&m.ph==='done'){MP.fdone=1;return}if(!m){if(!MP.fdone)mpLeft();return}if(m.ph==='leave'){if(!m.gid||m.gid===MP.gid)mpLeft();return}MP.rx=Date.now();if(!GHOST)return;if(m.ph==='drive'&&m.gid===MP.gid){const first=!GHOST.tgt;GHOST.tgt={d:+m.d||0,x:+m.x||0,v:+m.v||0,y:+m.y||0,rt:Date.now()};if(first){GHOST.d=GHOST.tgt.d;GHOST.x=GHOST.tgt.x;GHOST.v=GHOST.tgt.v}}}
 function mpWait(fr){
+  if(MPW)return;
   let rt=null;try{rt=window.parent!==window&&window.parent.PH&&window.parent.PH.rt}catch(e){}
   const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;z-index:9200;background:rgba(10,16,28,.88);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:700 18px/1.5 system-ui,sans-serif;text-align:center;padding:20px';
   const t1=document.createElement('div'),bt=document.createElement('button');bt.textContent=tx('ביטול','Cancel');bt.style.cssText='font:700 16px system-ui;padding:10px 22px;border:0;border-radius:12px;background:#e8c26a;color:#14202e';
   box.appendChild(t1);box.appendChild(bt);document.body.appendChild(box);MPW=box;
-  let ch=null,done=false,started=false,hb=0,gid=null,firstT=null,seen=false;
-  const stop=()=>{done=true;clearInterval(hb);try{ch&&ch.close()}catch(e){}ch=null;try{box.remove()}catch(e){}if(MPW===box)MPW=null};
-  bt.onclick=stop;
+  let ch=null,done=false,started=false,hb=0,gid=null,firstT=null,seen=false,iv=null;
+  const stop=()=>{done=true;clearInterval(hb);clearInterval(iv);try{ch&&ch.close()}catch(e){}ch=null;try{box.remove()}catch(e){}if(MPW===box)MPW=null};
+  bt.onclick=()=>{try{ch&&ch.send({ph:'leave'})}catch(e){}stop()};box._cancel=bt.onclick;
   const uid=fr.uid||fr.k||'',name=fr.name||'';
   if(!rt||!rt.ok||!rt.ok()){t1.textContent=tx('נסיעה משותפת דורשת התחברות עם Google ב-Play Hub, ופתיחת המשחק מתוך ה-Hub.','Driving together needs Google sign-in in Play Hub, and the game opened from the hub.');return}
   if(!/^[\w-]{10,}$/.test(uid)){t1.textContent=tx('לחבר הזה אין חשבון מחובר. בקשו ממנו להתחבר עם Google ב-Hub ולהוסיף אתכם מחדש.','This friend has no signed-in account. Ask them to sign in with Google in the hub and add you again.');return}
   const me=rt.uid(),host=me<uid,sid=Math.random().toString(36).slice(2,10);
   const begin=(seed,g)=>{if(started||done)return;started=true;clearInterval(hb);gid=g;let n=3;t1.textContent=String(n);
     if(host)hb=setInterval(()=>{ch&&ch.send({ph:'go',gid:g,seed})},1000);
-    const iv=setInterval(()=>{if(done){clearInterval(iv);return}n--;if(n>0){t1.textContent=String(n);return}clearInterval(iv);clearInterval(hb);const c=ch;ch=null;try{box.remove()}catch(e){}MPW=null;
+    iv=setInterval(()=>{if(done){clearInterval(iv);return}n--;if(n>0){t1.textContent=String(n);return}clearInterval(iv);clearInterval(hb);const c=ch;ch=null;try{box.remove()}catch(e){}MPW=null;
       start({mp:{seed,gid:g,name,ch:c,acc:0,d0:host?0:10,x0:host?-3.6:3.6,gd0:host?10:0,gx0:host?3.6:-3.6}})},1000)};
-  const onMsg=m=>{if(done)return;if(started){mpMsg(m);return}if(!m)return;
-    if(firstT===null){firstT=m.t||0;return}if(!(m.t>firstT))return;seen=true;
+  const gone=()=>{stop();msg(tx('🚪 החבר יצא – חוזרים למוסך','🚪 Your friend left – back to the garage'))};
+  const onMsg=m=>{if(done)return;if(started){if(!MP){if(m&&m.ph==='leave'||(!m&&seen))gone();return}mpMsg(m);return}
+    if(!m){if(seen)gone();return}
+    if(firstT===null){firstT=m.t||0;if(m.ph==='leave')return;return}if(!(m.t>firstT))return;if(m.ph==='leave'){if(seen)gone();return}seen=true;
     if(host){if(m.ph==='ready'){const seed=Math.floor(Math.random()*4294967296),g=sid+Date.now().toString(36);ch.send({ph:'go',gid:g,seed});begin(seed,g)}}
     else if((m.ph==='go'||m.ph==='drive')&&m.gid&&m.seed!=null){ch.send({ph:'ready',sid,gid:m.gid});begin(m.seed,m.gid)}};
   const onErr=e=>{if(started)return;t1.textContent=e==='permission-denied'?tx('השרת עוד לא מאשר נסיעה משותפת (צריך להוסיף את כלל "rooms" ב-Firebase).','The server does not allow driving together yet (the "rooms" rule must be added in Firebase).'):tx('שגיאת חיבור: ','Connection error: ')+e};
-  ch=rt.open(uid,onMsg,onErr);
+  ch=(window.__coopVirt&&window.__coopVirt(onMsg,onErr))||rt.open(uid,onMsg,onErr);
   if(!ch){t1.textContent=tx('לא ניתן להתחבר.','Could not connect.');return}
   t1.textContent=tx('ממתינים ל','Waiting for ')+name+tx('… הוא/היא צריכים לפתוח את אותה שמירה וללחוץ על הקבינה.','… they need to open the same save and tap the cab.');
   ch.send({ph:'ready',sid});hb=setInterval(()=>{ch&&!started&&ch.send({ph:'ready',sid})},1500);
 }
-function start(opt){if(!ren)init();mpStop();MP=opt&&opt.mp||null;LN=MP?[-7.2,-3.6,0,3.6,7.2]:[-4.5,0,4.5];GAP=MP?3.6:4.5;CL=MP?7.8:5.6;rd.hw=rd2.hw=MP?9:7;wk.hw=MP?12.5:10.5;AMAT.map=MP?AS5:AS3;AMAT.needsUpdate=true;deco.forEach(q=>{if(q.x0===undefined)q.x0=q.x;q.x=q.x0+Math.sign(q.x0)*(MP?2:0)});RND=MP?mkRng(MP.seed):Math.random;ui.style.display='block';window.__GR=1;dh.style.display='none';if(document.exitPointerLock)document.exitPointerLock();size();drive.style.display='block';
+function start(opt){if(!ren)init();mpStop();MP=opt&&opt.mp||null;if(MP){MP.rx=Date.now()}LN=MP?[-7.2,-3.6,0,3.6,7.2]:[-4.5,0,4.5];GAP=MP?3.6:4.5;CL=MP?7.8:5.6;rd.hw=rd2.hw=MP?9:7;wk.hw=MP?12.5:10.5;AMAT.map=MP?AS5:AS3;AMAT.needsUpdate=true;deco.forEach(q=>{if(q.x0===undefined)q.x0=q.x;q.x=q.x0+Math.sign(q.x0)*(MP?2:0)});RND=MP?mkRng(MP.seed):Math.random;ui.style.display='block';window.__GR=1;dh.style.display='none';if(document.exitPointerLock)document.exitPointerLock();size();drive.style.display='block';
  things.forEach(t=>sc.remove(t.o));things=[];dust.forEach(p=>sc.remove(p.s));dust=[];if(car){sc.remove(car);sc.remove(car.userData.sh)}
  car=vehicle(0xd32f2f,'pick');sc.add(car);sc.add(car.userData.sh);
  const n=load.length,per=n>6?5:3,k=n>6?.36:.6;
@@ -5586,8 +5592,8 @@ for(let d=70;d<LEN-110;d+=30){const x=pick(LN),r=RND();
  if(GHOST){try{sc.remove(GHOST.o)}catch(e){}GHOST=null}
  if(MP){const go=vehicle(0x1e88e5,'pick'),lb=label(MP.name||'👥',4);lb.position.set(0,3.6,0);go.add(lb);sc.add(go);go.visible=false;GHOST={o:go,d:MP.gd0,x:MP.gx0,v:4,y:0,tgt:null,live:false,name:MP.name||''}}}
 const fade=document.createElement('div');fade.style.cssText='position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:9100;transition:opacity .6s';document.body.appendChild(fade);
-function parked(r){setTimeout(()=>{if(run===r)fade.style.opacity=1},900);setTimeout(()=>{if(run===r){end();setTimeout(()=>fade.style.opacity=0,250)}else fade.style.opacity=0},1600)}
-function end(){mpStop();const got=run.got;SV.coins+=got;save();run=null;window.__GR=0;ui.style.display='none';hand=load;load=[];toShop();msg(`+${got} 🔧`)}
+function parked(r){setTimeout(()=>{if(run===r)fade.style.opacity=1},900);setTimeout(()=>{if(run===r){end(1);setTimeout(()=>fade.style.opacity=0,250)}else fade.style.opacity=0},1600)}
+function end(fin){mpStop(fin?'done':'leave');const got=run.got;SV.coins+=got;save();run=null;window.__GR=0;ui.style.display='none';hand=load;load=[];toShop();msg(`+${got} 🔧`)}
 function traffic(t,rel,dt){const u=t.o.userData;
  if(t.hit){t.d+=t.v*dt;t.x+=t.kx*dt;t.v*=1-1.5*dt;t.kx*=1-2*dt;t.yaw+=t.kx*dt*.15;return}
  if(!t.cruise||rel>220||rel<-14)return;
@@ -5628,7 +5634,7 @@ function step(dt){dt=Math.max(.001,dt);const r=run,u=car.userData,old=r.v;if(lw!
  dust.forEach(p=>{p.t+=dt;p.s.scale.setScalar(.1+2.8*Math.sin(Math.min(1,p.t*1.7)*Math.PI));p.s.position.z+=r.v*dt*.4;if(p.t>.58)sc.remove(p.s)});dust=dust.filter(p=>p.t<=.58);
  if(GHOST){const G=GHOST,tt=G.tgt;G.live=!!tt&&Date.now()-tt.rt<4000;if(G.live){const age=Math.min(1.2,(Date.now()-tt.rt)/1000);G.d+=G.v*dt;G.d+=(tt.d+tt.v*age-G.d)*Math.min(1,dt*5);G.x+=(tt.x-G.x)*Math.min(1,dt*8);G.y+=(tt.y-G.y)*Math.min(1,dt*10);G.v+=(tt.v-G.v)*Math.min(1,dt*4)}
   const gr=G.d-r.d;G.o.visible=G.live&&gr<230&&gr>-30;if(G.o.visible){G.o.position.set(at(G.d)+G.x,G.y,r.d-G.d);G.o.rotation.y=-slope(G.d);G.o.userData.wh.forEach(w=>{w.sp.rotation.x-=G.v*dt*2})}}
- if(MP&&MP.ch){MP.acc+=dt;if(MP.acc>=.25){MP.acc=0;MP.ch.send({ph:'drive',gid:MP.gid,seed:MP.seed,d:+r.d.toFixed(1),x:+r.x.toFixed(2),v:+r.v.toFixed(1),y:+r.y.toFixed(2)})}}
+ if(MP&&MP.ch){if(!MP.fdone&&!MP.left&&Date.now()-MP.rx>10000)setTimeout(mpLeft,0);MP.acc+=dt;if(MP.acc>=.25){MP.acc=0;MP.ch.send({ph:'drive',gid:MP.gid,seed:MP.seed,d:+r.d.toFixed(1),x:+r.x.toFixed(2),v:+r.v.toFixed(1),y:+r.y.toFixed(2)})}}
  car.position.set(r.x,r.y,0);car.rotation.set(r.pitch,-slope(r.d)-Math.atan(r.vx/Math.max(8,r.v)),0,'YXZ');
  u.bd.position.y=r.s;u.bd.rotation.z=r.vx*.012+bend*r.v*r.v*.003;
  u.wh.forEach(w=>{w.sp.rotation.x-=r.v*dt*2;if(w.front)w.st.rotation.y=pk?Math.max(-.4,Math.min(.4,-r.vx*.05)):-dir*.32});
@@ -5758,14 +5764,14 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
   const hideMenu=()=>{ m.style.display='none'; showMain(); };
 
   function activate(id){
-    if(id===cur){ hideMenu(); return; }
+    if(id===cur){ hideMenu(); window.__coopBoot&&window.__coopBoot(); return; }
     sync();
     const s=slots[id]; if(!s) return;
     const needReload = !(cur===null && LS.getItem('d5_cnt')===null);
     try{ KEYS.forEach(k=>LS.removeItem(k)); Object.keys(s.d||{}).forEach(k=>LS.setItem(k,s.d[k])); }catch(e){}
     cur=id; wr();
     if(needReload){ window.NOSV=1; try{sessionStorage.setItem('pp_skip','1')}catch(e){} location.reload(); }
-    else hideMenu();
+    else{ hideMenu(); window.__coopBoot&&window.__coopBoot(); }
   }
 
   let askDel=null;
@@ -5802,7 +5808,7 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
       };
       grid.appendChild(c);
     });
-    if(mode==='multi') sl.appendChild(el('div','note',T('נסיעה משותפת עובדת רק עם החבר של השמירה (שניכם מחוברים ב-Play Hub). שאר המשחק עובד גם לבד.','Driving together only works with the save’s friend (you both signed in on Play Hub). The rest of the game works on your own.')));
+    if(mode==='multi') sl.appendChild(el('div','note',T('שמירה משותפת: שניכם צריכים להיות מחוברים ב-Play Hub ולפתוח את אותה שמירה. הכסף, השדרוגים וההתקדמות משותפים, ואם אחד יוצא גם השני יוצא.','Shared save: you both need to be signed in on Play Hub and open the same save. Money, upgrades and progress are shared, and if one leaves the other leaves too.')));
   }
 
   function pickFriend(id){
@@ -5818,12 +5824,14 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
       const bd=el('div','bd'); bd.appendChild(el('span','',(f.avatar||'🙂')+' '+(f.name||'')));
       if(used[k]){ c.disabled=true; bd.appendChild(el('small','',T('כבר יש שמירה פתוחה עם החבר הזה','An open save with this friend already exists'))); }
       c.appendChild(bd);
-      c.onclick=()=>{ if(used[k]) return; slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k,uid:f.uid||'',name:f.name||'',avatar:f.avatar||'🙂'}}; wr(); activate(id); };
+      c.onclick=()=>{ if(used[k]) return; window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k,uid:f.uid||'',name:f.name||'',avatar:f.avatar||'🙂'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{}); };
       grid.appendChild(c);
     });
   }
 
+  window.__ppSlots={get:()=>cur&&slots[cur]?Object.assign({id:cur},slots[cur]):null,set:(k,v)=>{if(cur&&slots[cur]){slots[cur][k]=v;wr()}}};
   document.getElementById('tomm').addEventListener('click',()=>{
+    try{window.__coopStop&&window.__coopStop()}catch(e){}
     document.getElementById('pnx').click();
     try{en=LS.getItem('pp_lang')==='en'}catch(x){}
     label(); note.textContent=''; askDel=null; showMain(); m.style.display='flex';
@@ -5837,5 +5845,133 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
   };
 })();
 </script>
+<script id="coop">
+(()=>{
+const LS=localStorage,en=()=>{try{return LS.getItem('pp_lang')==='en'}catch(e){return false}},T=(h,g)=>en()?g:h;
+const C={on:false,live:false,ap:0,dr:null,vm:null};
+let ch=null,sid='',peer=null,seq=0,evq=[],dirty=false,lastSend=0,tm=0,pollT=0,wd=0,ov=null,av=null,host=false,fr=null,me=null,lastC=0,lastU={},lastV={},lastDrT=null,gone=false,rafOn=false;
+const SLX=()=>window.__ppSlots;
+/* ---------- look ---------- */
+function rng(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const SKINS=[0xffdbb4,0xf1c27d,0xe0ac69,0xc68642,0x8d5524,0x6b3f1d,0xfbe3d3],HAIRS=[0x1a1a1a,0x3b2314,0x6b4423,0xb5651d,0xe6c35c,0xc0392b,0x8e44ad,0x2e86de,0x27ae60,0xff7eb6,0xf5f5f5];
+function look(a){const r=rng((a.seed|0)+(a.g==='g'?7919:0)),p=l=>l[Math.floor(r()*l.length)],hsl=(h,s,l)=>new THREE.Color().setHSL(h,s,l).getHex();
+ return{g:a.g,skin:p(SKINS),hair:p(HAIRS),shirt:hsl(r(),.55+r()*.35,.4+r()*.25),pants:hsl(r(),.3+r()*.5,.25+r()*.3),shoe:p([0x222222,0xffffff,0xd32f2f,0x1565c0]),style:Math.floor(r()*3),acc:Math.floor(r()*4),acc2:hsl(r(),.7,.5)}}
+function mkAvatar(a,name){const L=look(a),g=new THREE.Group(),M=c=>new THREE.MeshLambertMaterial({color:c}),B=(w,h,d,c,x,y,z,par)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));m.position.set(x,y,z);(par||g).add(m);return m};
+ const girl=L.g==='g';
+ const lg=[],ar=[];
+ for(const s of[-1,1]){const l=new THREE.Group();l.position.set(s*.22,.95,0);g.add(l);B(.3,.95,.3,girl?L.skin:L.pants,0,-.475,0,l);B(.34,.18,.42,L.shoe,0,-.9,-.05,l);lg.push(l);
+  const a2=new THREE.Group();a2.position.set(s*.58,1.8,0);g.add(a2);B(.26,.5,.26,L.shirt,0,-.25,0,a2);B(.24,.45,.24,L.skin,0,-.72,0,a2);ar.push(a2)}
+ B(.9,.95,.46,L.shirt,0,1.42,0);if(girl)B(1.0,.42,.56,L.pants,0,.98,0);
+ B(.56,.56,.56,L.skin,0,2.18,0);
+ for(const s of[-1,1])B(.09,.12,.04,0x111111,s*.14,2.2,-.29);
+ B(.1,.04,.04,0xc0504d,0,2.06,-.29);
+ B(.62,.18,.62,L.hair,0,2.5,0);B(.62,.5,.1,L.hair,0,2.28,.26);
+ if(girl){if(L.style===0){B(.62,.9,.1,L.hair,0,1.95,.27);}else if(L.style===1){for(const s of[-1,1]){B(.16,.7,.16,L.hair,s*.36,1.95,.05)}}else{for(const s of[-1,1]){B(.2,.2,.2,L.hair,s*.38,2.35,0);B(.14,.5,.14,L.hair,s*.38,2.0,0)}}}
+ else{if(L.style===1)B(.66,.12,.66,L.hair,0,2.58,0);else if(L.style===2){B(.14,.2,.14,L.hair,0,2.7,0)}}
+ if(L.acc===1){B(.66,.14,.66,L.acc2,0,2.58,0);B(.6,.05,.3,L.acc2,0,2.5,-.42)}
+ else if(L.acc===2){B(.5,.1,.04,0x111111,0,2.22,-.3)}
+ g.userData={lg,ar};
+ const cv=document.createElement('canvas');cv.width=512;cv.height=128;const x=cv.getContext('2d');x.fillStyle='rgba(20,32,46,.8)';x.beginPath();x.roundRect?x.roundRect(4,8,504,112,40):x.rect(4,8,504,112);x.fill();x.fillStyle='#fff';x.font='bold 64px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(String(name||'👥').slice(0,12),256,66);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false,transparent:true}));sp.scale.set(2.6,.65,1);sp.position.y=3.3;sp.renderOrder=999;g.add(sp);
+ g.scale.setScalar(.95);return g}
+/* ---------- gender chooser (random look, only boy/girl is chosen) ---------- */
+function ask(ok,cancel,name){const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(10,16,28,.92);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:700 20px/1.4 system-ui,sans-serif;text-align:center;padding:20px';
+ const t=document.createElement('div');t.textContent=T('מי אתם במשחק? בחרו (המראה יוגרל לבד)','Who are you in the game? Pick (your look is random)');o.appendChild(t);
+ const row=document.createElement('div');row.style.cssText='display:flex;gap:16px';
+ const mk=(g,e,l)=>{const b=document.createElement('button');b.style.cssText='font:700 22px system-ui;padding:18px 26px;border:3px solid #e8c26a;border-radius:18px;background:#1c2a3e;color:#fff';b.textContent=e+' '+l;b.onclick=()=>{o.remove();ok(g)};row.appendChild(b)};
+ mk('b','🧒',T('בן','Boy'));mk('g','👧',T('בת','Girl'));o.appendChild(row);
+ const c=document.createElement('button');c.textContent=T('חזרה','Back');c.style.cssText='font:600 16px system-ui;padding:8px 20px;border:0;border-radius:12px;background:#e8c26a;color:#14202e';c.onclick=()=>{o.remove();cancel&&cancel()};o.appendChild(c);document.body.appendChild(o)}
+window.__coopAsk=ask;
+/* ---------- overlay ---------- */
+function showOv(text,back){if(!ov){ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:2147482000;background:rgba(10,16,28,.92);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:700 18px/1.5 system-ui,sans-serif;text-align:center;padding:20px';ov.innerHTML='<div id="co_t"></div><button id="co_b" style="font:700 16px system-ui;padding:10px 22px;border:0;border-radius:12px;background:#e8c26a;color:#14202e"></button>';document.body.appendChild(ov);ov.querySelector('#co_b').onclick=()=>{stop(true);const b=document.getElementById('tomm');if(b)b.click()}}
+ ov.querySelector('#co_t').textContent=text;ov.querySelector('#co_b').textContent=T('חזרה לתפריט','Back to menu')}
+function hideOv(){if(ov){ov.remove();ov=null}}
+/* ---------- state ---------- */
+const nums=()=>{const sv=window.__SVX&&window.__SVX.get()||{};return{c:coins,k:up.carry,s:up.sp,vc:+sv.coins||0,vk:+sv.cap||0,vs:+sv.spd||0,vd:+sv.dlv||0}};
+function fullDoc(){const a=new Uint8Array(Math.ceil(N/8));for(let i=0;i<N;i++)if(D[i].state==2)a[i>>3]|=1<<(i&7);let q='';for(let k=0;k<a.length;k+=8192)q+=String.fromCharCode.apply(null,a.subarray(k,k+8192));return{ids:btoa(q),n:nums()}}
+function emit(a){seq++;evq.push([seq].concat(a));if(evq.length>600)evq.shift();dirty=true}
+function pres(){return[+P.x.toFixed(2),+P.y.toFixed(2),+P.z.toFixed(2),+yaw.toFixed(2),hub,loc,pr]}
+function doc(){const d={ph:'co',sid:sid,ps:peer.sid||'',mg:peer.merged?1:0,ak:peer.last,av:me,pp:pres()};if(C.live)d.ev=evq.filter(e=>e[0]>peer.ak);else d.full=C.full;if(C.dr)d.dr=C.dr;return d}
+function send(){if(!ch)return;lastSend=Date.now();dirty=false;try{ch.send(doc())}catch(e){}}
+function stop(leave){if(!C.on&&!ch)return;C.on=false;C.live=false;clearInterval(tm);clearInterval(wd);if(ch){try{if(leave)ch.send({ph:'leave',sid:sid})}catch(e){}try{ch.close()}catch(e){}ch=null}if(av){try{S.remove(av)}catch(e){}av=null}hideOv();C.vm=null;C.dr=null}
+function gone_(){if(gone)return;gone=true;stop(false);showOv(T('🚪 החבר יצא – חוזרים ל-Play Hub','🚪 Your friend left – back to Play Hub'));setTimeout(()=>{try{parent.postMessage({hub:'exit'},'*')}catch(e){}},1400)}
+window.__coopStop=()=>stop(true);
+addEventListener('pagehide',()=>{try{stop(true)}catch(e){}});
+/* ---------- merge / apply ---------- */
+function b2a(s){const q=atob(s),a=new Uint8Array(q.length);for(let k=0;k<q.length;k++)a[k]=q.charCodeAt(k);return a}
+function removeHeld(i){const j=held.indexOf(i);if(j>=0){held.splice(j,1);return true}return false}
+function placeRemote(i,live){const d=D[i];if(!d||d.state===2)return;if(d.state===0)gRem(i);else if(d.state===1)removeHeld(i);C.ap=1;try{toShelf(i,live);}finally{C.ap=0}if(!live)gAdd(i);placed++}
+function mergeFull(f){const SVX=window.__SVX,sv=SVX&&SVX.get();let ids=null;try{ids=b2a(f.ids)}catch(e){}C.ap=1;try{if(ids&&ids.length===Math.ceil(N/8)){for(let i=0;i<N;i++)if(ids[i>>3]>>(i&7)&1&&D[i].state!==2)placeRemote(i,false)}}finally{C.ap=0}
+ const n=f.n||{};coins=Math.max(coins,+n.c||0);up.carry=Math.min(30,Math.max(up.carry,+n.k||0));up.sp=Math.min(10,Math.max(up.sp,+n.s||0));
+ if(sv){sv.coins=Math.max(+sv.coins||0,+n.vc||0);sv.cap=Math.max(+sv.cap||0,+n.vk||0);sv.spd=Math.max(+sv.spd||0,+n.vs||0);sv.dlv=Math.max(+sv.dlv||0,+n.vd||0);SVX.save()}
+ snapBase();try{SH.forEach((_,t)=>shLabel(t));lobbyRefresh();doorFlush()}catch(e){}rbx=1e9;try{rebuild();fixHs();showHeld();hud();sv_()}catch(e){}if(placed>=N)$('win').style.display='flex'}
+const sv_=()=>{try{sv()}catch(e){}};
+function snapBase(){lastC=coins;lastU={carry:up.carry,sp:up.sp};const s=window.__SVX&&window.__SVX.get()||{};lastV={coins:+s.coins||0,cap:+s.cap||0,spd:+s.spd||0,dlv:+s.dlv||0}}
+function applyEv(e){const k=e[1],sv=window.__SVX&&window.__SVX.get();
+ if(k==='k'){const i=e[2],d=D[i];if(!d)return;if(d.state===0){gRem(i);d.state=3}else if(d.state===1){if(!host){removeHeld(i);d.state=3;fixHs();showHeld()}}}
+ else if(k==='d'){const i=e[2],d=D[i];if(!d||d.state===2||d.state===1)return;if(d.state===0)gRem(i);d.p.set(+e[3],+e[4],+e[5]);d.q.set(+e[6],+e[7],+e[8],+e[9]);d.s=1;d.state=0;gAdd(i)}
+ else if(k==='p'){const i=e[2];if(D[i])placeRemote(i,true);if(placed>=N)$('win').style.display='flex'}
+ else if(k==='c'){coins+=+e[2]||0;lastC+=+e[2]||0}
+ else if(k==='u'){const n=e[2],d=+e[3]||0;if(n==='carry'){up.carry=Math.max(1,Math.min(30,up.carry+d));lastU.carry=up.carry}else if(n==='sp'){up.sp=Math.max(0,Math.min(10,up.sp+d));lastU.sp=up.sp}}
+ else if(k==='v'&&sv){const n=e[2],d=+e[3]||0;if(n in lastV){sv[n]=(+sv[n]||0)+d;lastV[n]+=d}}}
+function onMsg(m){if(gone)return;if(!m){if(C.live)gone_();return}
+ if(m.ph==='leave'){if(C.live&&m.sid===peer.sid)gone_();return}
+ if(m.ph!=='co')return;
+ if(m.sid!==peer.sid){peer={sid:m.sid,last:0,ak:0,merged:false,mg:false,pp:null,ppT:0,av:null,dr:null};if(!C.live){send()}}
+ peer.rx=Date.now();
+ if(m.av&&(!peer.av||peer.av.seed!==m.av.seed||peer.av.g!==m.av.g)){peer.av=m.av;if(avObj){try{S.remove(avObj)}catch(e){}avObj=null}}
+ if(m.pp){peer.pp=m.pp;peer.ppT=Date.now()}
+ const fresh=m.ps===sid;
+ if(!fresh)return;
+ if(typeof m.ak==='number')peer.ak=Math.max(peer.ak,m.ak);
+ if(!C.live){if(!peer.merged&&m.full){mergeFull(m.full);peer.merged=true;send()}
+  if(peer.merged&&m.mg){C.live=true;hideOv();gone=false;snapBase();dirty=true;send();msg(T('🤝 '+(fr.name||'החבר')+' הצטרף – משחקים יחד!','🤝 '+(fr.name||'Friend')+' joined – playing together!'))}
+  return}
+ if(m.ev){const L=m.ev.filter(e=>e[0]>peer.last).sort((a,b)=>a[0]-b[0]);if(L.length){C.ap=1;try{L.forEach(e=>{applyEv(e);peer.last=e[0]})}finally{C.ap=0}rbx=1e9;try{rebuild();fixHs();showHeld();hud();sv_();const s=window.__SVX;s&&s.hud&&s.hud()}catch(x){}try{SH.forEach((_,t)=>shLabel(t));lobbyRefresh();doorFlush()}catch(x){}dirty=true}}
+ const dt=m.dr?m.dr.t:null;if(dt!==lastDrT){lastDrT=dt;peer.dr=m.dr||null;if(C.vm)try{C.vm(peer.dr)}catch(x){}}}
+let avObj=null;
+/* ---------- avatar render ---------- */
+let cx=0,cy=0,cz=0,cyaw=0,lastT=0,ph_=0;
+function frame(t){requestAnimationFrame(frame);if(!C.on||!peer||!peer.av){if(avObj)avObj.visible=false;return}
+ const dt=Math.min(.1,(t-lastT)/1000||.016);lastT=t;
+ if(!avObj){avObj=mkAvatar(peer.av,fr&&fr.name);S.add(avObj);cx=NaN}
+ const pp=peer.pp,live=pp&&Date.now()-peer.ppT<6000;avObj.visible=!!live;if(!live)return;
+ if(isNaN(cx)){cx=pp[0];cy=pp[1];cz=pp[2];cyaw=pp[3]}
+ const px=cx,pz=cz,k=Math.min(1,dt*9);cx+=(pp[0]-cx)*k;cy+=(pp[1]-cy)*k;cz+=(pp[2]-cz)*k;let dy=pp[3]-cyaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));cyaw+=dy*k;
+ const sp=Math.hypot(cx-px,cz-pz)/Math.max(dt,.001);ph_+=sp*dt*1.6;const sw=Math.sin(ph_)*Math.min(1,sp/4)*.7,u=avObj.userData;
+ avObj.position.set(cx,cy,cz);avObj.rotation.y=cyaw;u.lg[0].rotation.x=sw;u.lg[1].rotation.x=-sw;u.ar[0].rotation.x=-sw;u.ar[1].rotation.x=sw}
+if(!rafOn){rafOn=true;requestAnimationFrame(frame)}
+/* ---------- poll local changes ---------- */
+function poll(){if(!C.live)return;const sv=window.__SVX&&window.__SVX.get();
+ if(coins!==lastC){emit(['c',coins-lastC]);lastC=coins}
+ for(const n of['carry','sp'])if(up[n]!==lastU[n]){emit(['u',n,up[n]-lastU[n]]);lastU[n]=up[n]}
+ if(sv)for(const n in lastV){const v=+sv[n]||0;if(v!==lastV[n]){emit(['v',n,v-lastV[n]]);lastV[n]=v}}}
+/* ---------- wraps ---------- */
+const _pick=pick;pick=function(i){const had=held.length;const r=_pick.apply(this,arguments);if(C.live&&!C.ap&&held.length>had&&D[i]&&D[i].state===1)emit(['k',i]);return r};
+const _drop=dropOne;dropOne=function(){fixHs();const i=hs<held.length?held[hs]:-1;const r=_drop.apply(this,arguments);if(C.live&&i>=0&&D[i].state===0){const d=D[i],q=d.q;emit(['d',i,+d.p.x.toFixed(2),+d.p.y.toFixed(2),+d.p.z.toFixed(2),+q.x.toFixed(4),+q.y.toFixed(4),+q.z.toFixed(4),+q.w.toFixed(4)])}return r};
+const _ts=toShelf;toShelf=function(i,live){const r=_ts.apply(this,arguments);if(live&&C.live&&!C.ap)emit(['p',i]);return r};
+/* garage drive channel rides on the same connection */
+window.__coopVirt=(onMsg,onErr)=>{if(!C.live)return null;C.vm=onMsg;C.dr=null;lastDrT=null;setTimeout(()=>{if(C.vm===onMsg)try{onMsg(peer.dr||null)}catch(e){}},0);
+ return{send:o=>{C.dr=Object.assign({},o,{t:Date.now()});dirty=true},close:()=>{if(C.vm===onMsg)C.vm=null;C.dr=null;dirty=true}}};
+/* ---------- boot ---------- */
+function boot(){if(C.on)return;const X=SLX(),s=X&&X.get();if(!s||s.mode!=='multi'||!s.friend)return;
+ C.on=true;gone=false;
+ if(!s.me){C.on=false;ask(g=>{X.set('me',{g:g,seed:(Math.random()*4294967296)>>>0});boot()},()=>{const b=document.getElementById('tomm');if(b)b.click()});return}
+ fr=s.friend;me=s.me;peer={sid:'',last:0,ak:0,merged:false,mg:false,pp:null,ppT:0,av:null,dr:null};seq=0;evq=[];lastDrT=null;C.live=false;sid=Math.random().toString(36).slice(2,10);
+ let rt=null;try{rt=window.parent!==window&&window.parent.PH&&window.parent.PH.rt}catch(e){}
+ if(!rt||!rt.ok||!rt.ok()){showOv(T('משחק משותף דורש התחברות עם Google ב-Play Hub, ופתיחת המשחק מתוך ה-Hub.','Playing together needs Google sign-in in Play Hub, and the game opened from the hub.'));return}
+ const uid=fr.uid||'';if(!/^[\w-]{10,}$/.test(uid)){showOv(T('לחבר הזה אין חשבון מחובר. בקשו ממנו להתחבר עם Google ב-Hub ולהוסיף אתכם מחדש.','This friend has no signed-in account. Ask them to sign in with Google in the hub and add you again.'));return}
+ host=rt.uid()<uid;C.full=fullDoc();
+ showOv(T('ממתינים ל','Waiting for ')+(fr.name||'')+T('… הוא/היא צריכים לפתוח את אותה שמירה.','… they need to open the same save.'));
+ ch=rt.open(uid,onMsg,e=>{if(C.live)return;showOv(e==='permission-denied'?T('השרת עוד לא מאשר משחק משותף (צריך להוסיף את כלל "rooms" ב-Firebase).','The server does not allow playing together yet (the "rooms" rule must be added in Firebase).'):T('שגיאת חיבור: ','Connection error: ')+e)});
+ if(!ch){showOv(T('לא ניתן להתחבר.','Could not connect.'));return}
+ send();
+ tm=setInterval(()=>{if(!ch)return;const n=Date.now();if(!C.live){if(n-lastSend>1500)send();return}if(n-pollT>240){pollT=n;poll()}if(dirty&&n-lastSend>230)send();else if(n-lastSend>1000)send()},120);
+ wd=setInterval(()=>{if(C.live&&peer&&Date.now()-peer.rx>15000)gone_()},2000)}
+window.__coopBoot=boot;
+try{const m=document.getElementById('mm');if(m&&getComputedStyle(m).display==='none')setTimeout(boot,0)}catch(e){}
+})();
+</script>
+
 </body>
 </html>
