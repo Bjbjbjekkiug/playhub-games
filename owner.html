@@ -186,7 +186,7 @@ function load(){
   }catch(e){ persistOK=false; }
   if(!S) S=defaults();
 }
-function shareFriends(){ try{ localStorage.setItem('ph_friends',JSON.stringify((S.friends||[]).map(function(f){ return {id:f.id,uid:f.fu||'',name:f.name,avatar:f.avatar,color:f.color}; }))); }catch(e){} } /* one friend list for every game */
+function shareFriends(){ try{ localStorage.setItem('ph_myid',S.me.id||''); localStorage.setItem('ph_friends',JSON.stringify((S.friends||[]).map(function(f){ return {id:f.id,uid:f.fu||'',name:f.name,avatar:f.avatar,color:f.color}; }))); }catch(e){} } /* one friend list for every game */
 function save(){ shareFriends(); try{ localStorage.setItem(KEY,JSON.stringify(S)); }catch(e){ persistOK=false; } }
 
 /* ---------- file storage (IndexedDB with in-memory fallback) ---------- */
@@ -1239,7 +1239,7 @@ function gate(step){
   var el=$('#gate'); if(!el){ el=document.createElement('div'); el.id='gate'; el.style.cssText='position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:48px 16px'; document.body.appendChild(el); }
   el.innerHTML='<div class="card pad">'+(step==='new'?'<h2>Choose your name</h2><p class="note">It is used in every game. You can change it once every 7 days.</p><input type="text" id="gn" maxlength="16" dir="auto" style="width:100%;margin:8px 0"><button class="btn blue" data-x="create">Start</button>'
     :step==='old'?'<h2>Restore your account</h2>'+restoreBox()+'<button class="btn ghost" data-x="gate" style="margin-top:8px">Back</button>'
-    :'<h2 style="text-align:center">Welcome to PlayHub</h2><div class="row" style="justify-content:center"><button class="btn blue" data-cloud>☁️ Sign in</button></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" data-x="gate" data-v="new">Continue without signing in</button></div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn ghost" data-x="gate" data-v="old">I have an account code</button></div>')+'</div>';
+    :'<h2 style="text-align:center">Welcome to PlayHub</h2><div class="row" style="justify-content:center"><button class="btn blue" data-x="gate" data-v="new">🎮 Play now</button></div><div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" data-x="gate" data-v="old">I have an account code</button></div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn ghost" data-cloud>☁️ Cloud backup (Google · optional)</button></div>')+'</div>';
   var c=el.querySelector('[data-cloud]'); if(c) c.onclick=function(){ if(window.PH&&window.PH.signIn) window.PH.signIn(); else toast('Still loading, try again in a few seconds'); };
 }
 function mySnapshot(){
@@ -1326,6 +1326,285 @@ evaluate();
 render();
 if(!S.onboarded) gate(); else { hubName(); save(); }
 window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser:function(){ gate('new'); },code:myCode,owner:true,refresh:function(){ if(!cur) render(); },friends:function(list){ list.forEach(function(x){ saveFriend(x[0],x[1]); }); var ids=list.map(function(x){return x[1];}); S.friends=S.friends.filter(function(f){ return !f.fu||ids.indexOf(f.fu)>-1; }); save(); if(!cur) render(); }};
+/* ---------- real-time P2P multiplayer (zero sign-in: WebRTC P2P + dual WSS failover) ---------- */
+(function(){
+  var TE=new TextEncoder(), TD=new TextDecoder();
+  var BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+  var RTC_CFG={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}],iceCandidatePoolSize:4};
+  function mCat(a){ var n=0,i; for(i=0;i<a.length;i++) n+=a[i].length; var o=new Uint8Array(n),p=0; for(i=0;i<a.length;i++){ o.set(a[i],p); p+=a[i].length; } return o; }
+  function mStr(s){ var b=TE.encode(s); return mCat([new Uint8Array([b.length>>8,b.length&255]),b]); }
+  function mPkt(t,body){ var rl=[],n=body.length; do{ var d=n&127; n>>=7; if(n) d|=128; rl.push(d); }while(n); return mCat([new Uint8Array([t].concat(rl)),body]); }
+  function mConn(cid){ return mPkt(0x10,mCat([mStr('MQTT'),new Uint8Array([4,2,0,50]),mStr(cid)])); }
+  function mSub(id,top){ return mPkt(0x82,mCat([new Uint8Array([id>>8,id&255]),mStr(top),new Uint8Array([0])])); }
+  function mPub(top,txt){ return mPkt(0x30,mCat([mStr(top),TE.encode(txt)])); }
+  function openRoom(roomKey,onMsg,onErr){
+    if(!roomKey) return null;
+    var safeKey=String(roomKey).replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80);
+    if(!safeKey) return null;
+    var topic='playhub_pp_v3_9x7k/'+safeKey;
+    var mySid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+    var closed=false, peerSid='', wsSeq=0, seenSeq=0, socks=[];
+    var pc=null, dcRel=null, dcFast=null, p2pRelOpen=false, p2pFastOpen=false;
+    var pcGen=0, remoteDescSet=false, pendingIce=[], iceRetries=0, rtt=0;
+    var retryTm=0, hiIv=0, pingIv=0, wsPingIv=0, lastFastAt=0, wsPingId=0, wsPingSent=0;
+    function deliver(o){ try{ onMsg&&onMsg(o); }catch(x){ console.error('PH.rt onMsg',x); } }
+    function pub(kind,data,to){
+      if(closed) return;
+      var env={_s:mySid,_q:++wsSeq,_k:kind};
+      if(data!==undefined) env.d=data;
+      if(to) env.to=to;
+      var pkt=mPub(topic,JSON.stringify(env));
+      var sent=0;
+      for(var i=0;i<socks.length;i++){
+        var s=socks[i];
+        if(s.ready&&s.ws.readyState===1){ try{ s.ws.send(pkt); sent++; }catch(x){} }
+      }
+      return sent>0;
+    }
+    function closePC(){
+      clearTimeout(retryTm); retryTm=0;
+      p2pRelOpen=false; p2pFastOpen=false; remoteDescSet=false; pendingIce=[];
+      [dcRel,dcFast].forEach(function(dc){ if(!dc) return; try{ dc.onopen=dc.onclose=dc.onerror=dc.onmessage=null; dc.close(); }catch(x){} });
+      dcRel=dcFast=null;
+      if(pc){ try{ pc.onicecandidate=pc.oniceconnectionstatechange=pc.ondatachannel=null; pc.close(); }catch(x){} pc=null; }
+    }
+    function sendPing(){
+      if(closed) return;
+      var now=Date.now();
+      if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){ try{ dcFast.send(JSON.stringify({_pg:now})); }catch(x){} }
+      else if(peerSid){ wsPingId=now; wsPingSent=now; pub('pg',now,peerSid); }
+    }
+    function setupDC(dc){
+      var isFast=dc.label==='fast';
+      dc.onopen=function(){
+        if(closed){ try{ dc.close(); }catch(x){} return; }
+        if(isFast) p2pFastOpen=true; else p2pRelOpen=true;
+        iceRetries=0; sendPing();
+        if(p2pRelOpen&&p2pFastOpen) deliver({_p2p:true});
+      };
+      dc.onclose=function(){ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
+      dc.onerror=function(){ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
+      dc.onmessage=function(ev){
+        if(closed) return;
+        try{
+          var o=JSON.parse(ev.data); if(!o||typeof o!=='object') return;
+          if(o._pg){ try{ if(dc.readyState==='open') dc.send(JSON.stringify({_po:o._pg})); }catch(x){} return; }
+          if(o._po){ var d=Date.now()-o._po; if(d>=0&&d<10000) rtt=rtt?Math.round(rtt*.6+d*.4):d; return; }
+          deliver(o);
+        }catch(x){ console.error('PH.rt dc',x); }
+      };
+    }
+    function makePC(gen,targetSid){
+      if(typeof RTCPeerConnection!=='function') return null;
+      closePC(); pcGen=gen;
+      var curPc=new RTCPeerConnection(RTC_CFG); pc=curPc;
+      curPc.onicecandidate=function(ev){
+        if(closed||pc!==curPc||!ev.candidate) return;
+        var c=ev.candidate.toJSON?ev.candidate.toJSON():{candidate:ev.candidate.candidate,sdpMid:ev.candidate.sdpMid,sdpMLineIndex:ev.candidate.sdpMLineIndex};
+        pub('ice',{g:gen,c:c},targetSid);
+      };
+      curPc.oniceconnectionstatechange=function(){
+        if(closed||pc!==curPc) return;
+        var st=curPc.iceConnectionState, init=mySid<peerSid;
+        if(st==='failed'||st==='closed'){
+          p2pRelOpen=false; p2pFastOpen=false;
+          if(init&&iceRetries<3&&peerSid){ iceRetries++; clearTimeout(retryTm); retryTm=setTimeout(function(){ if(!closed&&peerSid&&!(p2pRelOpen&&p2pFastOpen)) startOffer(peerSid); },2000*iceRetries); }
+        } else if(st==='disconnected'){
+          clearTimeout(retryTm);
+          retryTm=setTimeout(function(){
+            if(!closed&&pc===curPc&&(curPc.iceConnectionState==='disconnected'||curPc.iceConnectionState==='failed')){
+              p2pRelOpen=false; p2pFastOpen=false;
+              if(init&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); }
+            }
+          },3500);
+        }
+      };
+      return curPc;
+    }
+    function startOffer(targetSid){
+      var curPc=makePC(pcGen+1,targetSid); if(!curPc) return;
+      try{
+        dcRel=curPc.createDataChannel('rel',{ordered:true}); setupDC(dcRel);
+        dcFast=curPc.createDataChannel('fast',{ordered:false,maxRetransmits:0}); setupDC(dcFast);
+        curPc.createOffer().then(function(of){
+          if(closed||pc!==curPc) return;
+          return curPc.setLocalDescription(of).then(function(){
+            if(closed||pc!==curPc) return;
+            pub('sig',{g:pcGen,desc:{type:curPc.localDescription.type,sdp:curPc.localDescription.sdp}},targetSid);
+            clearTimeout(retryTm);
+            retryTm=setTimeout(function(){ if(!closed&&pc===curPc&&!(p2pRelOpen&&p2pFastOpen)&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); } },6500);
+          });
+        }).catch(function(x){ console.warn('PH.rt offer',x); });
+      }catch(x){ console.warn('PH.rt init',x); }
+    }
+    function handleOffer(d,fromSid){
+      var curPc=makePC(d.g,fromSid); if(!curPc) return;
+      curPc.ondatachannel=function(ev){
+        if(closed||pc!==curPc) return;
+        var dc=ev.channel; if(dc.label==='fast') dcFast=dc; else dcRel=dc;
+        setupDC(dc);
+      };
+      curPc.setRemoteDescription(d.desc).then(function(){
+        if(closed||pc!==curPc) return;
+        remoteDescSet=true;
+        pendingIce.splice(0).forEach(function(c){ curPc.addIceCandidate(c).catch(function(){}); });
+        return curPc.createAnswer();
+      }).then(function(ans){
+        if(!ans||closed||pc!==curPc) return;
+        return curPc.setLocalDescription(ans).then(function(){
+          if(closed||pc!==curPc) return;
+          pub('sig',{g:pcGen,desc:{type:curPc.localDescription.type,sdp:curPc.localDescription.sdp}},fromSid);
+        });
+      }).catch(function(x){ console.warn('PH.rt answer',x); });
+    }
+    function handleBrokerMsg(txt){
+      if(closed) return;
+      var env; try{ env=JSON.parse(txt); }catch(e){ return; }
+      if(!env||!env._s||env._s===mySid) return;
+      if(env.to&&env.to!==mySid) return;
+      if(env._s!==peerSid){
+        peerSid=env._s; seenSeq=0; iceRetries=0;
+        closePC();
+        pub('hi',1,peerSid);
+        if(mySid<peerSid) startOffer(peerSid);
+      }
+      if(typeof env._q==='number'){
+        if(env._q<=seenSeq) return;
+        seenSeq=env._q;
+      }
+      var k=env._k;
+      if(k==='pg'){ pub('po',env.d,env._s); return; }
+      if(k==='po'){ if(env.d===wsPingId&&wsPingSent){ var dt=Date.now()-wsPingSent; wsPingSent=0; if(dt>=0&&dt<10000) rtt=rtt?Math.round(rtt*.6+dt*.4):dt; } return; }
+      if(k==='sig'&&env.d&&env.d.desc){
+        if(env.d.desc.type==='offer'&&mySid>env._s){ if(!pc||pcGen!==env.d.g) handleOffer(env.d,env._s); }
+        else if(env.d.desc.type==='answer'&&mySid<env._s&&pc&&pcGen===env.d.g&&!remoteDescSet){
+          var curPc=pc;
+          curPc.setRemoteDescription(env.d.desc).then(function(){
+            if(closed||pc!==curPc) return;
+            remoteDescSet=true;
+            pendingIce.splice(0).forEach(function(c){ curPc.addIceCandidate(c).catch(function(){}); });
+          }).catch(function(x){ console.warn('PH.rt setAns',x); });
+        }
+        return;
+      }
+      if(k==='ice'&&env.d&&env.d.c&&pc&&pcGen===env.d.g){
+        if(remoteDescSet) pc.addIceCandidate(env.d.c).catch(function(){});
+        else pendingIce.push(env.d.c);
+        return;
+      }
+      if(k==='rel'&&env.d) deliver(env.d);
+      else if(k==='fast'&&env.d&&!p2pFastOpen) deliver(env.d);
+    }
+    function connectBroker(url){
+      var s={url:url,ws:null,ready:false,buf:new Uint8Array(0),reTm:0};
+      socks.push(s);
+      function dial(){
+        if(closed) return;
+        try{
+          var ws=new WebSocket(url,['mqtt']);
+          ws.binaryType='arraybuffer';
+          s.ws=ws; s.ready=false; s.buf=new Uint8Array(0);
+          ws.onopen=function(){
+            if(closed){ try{ ws.close(); }catch(x){} return; }
+            try{ ws.send(mConn('ph_'+mySid.slice(0,8)+Math.random().toString(36).slice(2,6))); }catch(x){}
+          };
+          ws.onmessage=function(ev){
+            if(closed) return;
+            var chunk=new Uint8Array(ev.data);
+            s.buf=s.buf.length?mCat([s.buf,chunk]):chunk;
+            var off=0;
+            while(off<s.buf.length){
+              var start=off, b0=s.buf[off++], type=b0>>4, rem=0, mul=1, b=0, incomplete=false;
+              do{
+                if(off>=s.buf.length){ incomplete=true; break; }
+                b=s.buf[off++]; rem+=(b&127)*mul; mul*=128;
+              }while(b&128);
+              if(incomplete||off+rem>s.buf.length){ off=start; break; }
+              var end=off+rem;
+              if(type===2){ try{ ws.send(mSub(1,topic)); }catch(x){} }
+              else if(type===9){ s.ready=true; pub('hi',1); }
+              else if(type===3){
+                var p=off, tlen=(s.buf[p]<<8)|s.buf[p+1]; p+=2+tlen;
+                if((b0>>1)&3) p+=2;
+                if(p<=end) handleBrokerMsg(TD.decode(s.buf.subarray(p,end)));
+              }
+              off=end;
+            }
+            s.buf=off?s.buf.subarray(off):s.buf;
+          };
+          ws.onclose=ws.onerror=function(){
+            s.ready=false;
+            if(!closed){ clearTimeout(s.reTm); s.reTm=setTimeout(dial,3000); }
+          };
+        }catch(x){ if(!closed){ clearTimeout(s.reTm); s.reTm=setTimeout(dial,4000); } }
+      }
+      dial();
+    }
+    BROKERS.forEach(connectBroker);
+    hiIv=setInterval(function(){ if(!closed&&!peerSid) pub('hi',1); },1200);
+    pingIv=setInterval(sendPing,2500);
+    wsPingIv=setInterval(function(){
+      if(closed) return;
+      var p=new Uint8Array([0xC0,0x00]);
+      socks.forEach(function(s){ if(s.ready&&s.ws.readyState===1){ try{ s.ws.send(p); }catch(x){} } });
+    },25000);
+    var chn={
+      send:function(o){
+        if(closed) return;
+        var isLeave=o&&o.ph==='leave';
+        if(p2pRelOpen&&dcRel&&dcRel.readyState==='open'){
+          try{ dcRel.send(JSON.stringify(o)); if(!isLeave) return; }catch(x){ p2pRelOpen=false; }
+        }
+        pub('rel',o);
+      },
+      sendFast:function(o){
+        if(closed) return;
+        if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){
+          if(dcFast.bufferedAmount<16384){ try{ dcFast.send(JSON.stringify(o)); return; }catch(x){ p2pFastOpen=false; } }
+          else return;
+        }
+        var now=Date.now();
+        if(now-lastFastAt<50) return;
+        lastFastAt=now;
+        pub('fast',o);
+      },
+      isP2P:function(){ return !!(p2pRelOpen&&p2pFastOpen); },
+      stats:function(){ return {mode:(p2pRelOpen&&p2pFastOpen)?'p2p':(peerSid?'relay':'wait'),rtt:rtt,p2p:!!(p2pRelOpen&&p2pFastOpen),ice:pc?pc.iceConnectionState:'none'}; },
+      close:function(withLeave){
+        if(closed) return;
+        closed=true;
+        window.PH.rt._o.delete(chn);
+        clearInterval(hiIv); clearInterval(pingIv); clearInterval(wsPingIv); clearTimeout(retryTm);
+        if(withLeave){
+          var lv=typeof withLeave==='object'?withLeave:{ph:'leave'};
+          if(p2pRelOpen&&dcRel&&dcRel.readyState==='open'){ try{ dcRel.send(JSON.stringify(lv)); }catch(x){} }
+          var pkt=mPub(topic,JSON.stringify({_s:mySid,_q:++wsSeq,_k:'rel',d:lv}));
+          socks.forEach(function(s){ if(s.ready&&s.ws.readyState===1){ try{ s.ws.send(pkt); }catch(x){} } });
+          setTimeout(function(){ closePC(); socks.forEach(function(s){ clearTimeout(s.reTm); try{ s.ws&&s.ws.close(); }catch(x){} }); },160);
+        } else {
+          closePC();
+          socks.forEach(function(s){ clearTimeout(s.reTm); try{ s.ws&&s.ws.close(); }catch(x){} });
+        }
+      }
+    };
+    window.PH.rt._o.add(chn);
+    return chn;
+  }
+  window.PH.rt={
+    v:3, fast:true, noAuth:true,
+    ok:function(){ return true; },
+    uid:function(){ return S.me.id; },
+    openRoom:openRoom,
+    open:function(fid,onMsg,onErr){
+      if(!fid) return null;
+      var key=String(fid).indexOf('room:')===0?String(fid).slice(5):'pair_'+[S.me.id,String(fid)].sort().join('_');
+      return openRoom(key,onMsg,onErr);
+    },
+    _o:new Set(),
+    closeAll:function(){ Array.from(window.PH.rt._o).forEach(function(c){ try{ c.close(true); }catch(x){} }); }
+  };
+  addEventListener('pagehide',function(){ try{ window.PH.rt.closeAll(); }catch(x){} });
+})();
 /* ---------- file updates: compare the saved file with the one on GitHub ---------- */
 var repoSha={}, stale={}, shaAt=0;
 async function gitSha(buf){ var h=new TextEncoder().encode('blob '+buf.byteLength+'\0'), a=new Uint8Array(h.length+buf.byteLength); a.set(h); a.set(new Uint8Array(buf),h.length);
@@ -1517,282 +1796,6 @@ try{
     try{ PH.rt&&PH.rt.closeAll&&PH.rt.closeAll(); }catch(e){}
     await openGooglePicker();
   };
-  /* real-time two-player link: WebRTC P2P DataChannels (30Hz UDP + reliable) signaled via rooms/<uidA_uidB>/<uid>, with automatic coalesced fast RTDB relay fallback */
-  const RTC_CFG={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}],iceCandidatePoolSize:4};
-  PH.rt={
-    v:2,
-    fast:true,
-    ok:()=>!!user,
-    uid:()=>user?user.uid:'',
-    open:(fid,onMsg,onErr)=>{
-      if(!user||!fid) return null;
-      const a=user.uid, key=[a,fid].sort().join('_'), initiator=a<fid;
-      const myGen=(PH.rt._gen[key]=(PH.rt._gen[key]||0)+1);
-      const mine=D.ref(rdb,'rooms/'+key+'/'+a), theirs=D.ref(rdb,'rooms/'+key+'/'+fid);
-      const mySid=Math.random().toString(36).slice(2,10);
-      const er=e=>{ try{ onErr&&onErr(String((e&&(e.code||e.message))||e).toLowerCase().replace(/_/g,'-')); }catch(x){} };
-      const deliver=o=>{ try{ onMsg&&onMsg(o); }catch(x){ console.error('PH.rt onMsg',x); } };
-      let closed=false, peerSid='', relQueue=[], relSeq=0, lastFastMsg=null, fastSeq=0, seenRelSeq=0, seenFastSeq=0;
-      let sig={gen:0,forPeer:'',desc:null,ice:[]};
-      let pc=null, dcRel=null, dcFast=null, p2pRelOpen=false, p2pFastOpen=false;
-      let pcGen=0, appliedIce=0, remoteDescSet=false, pendingIce=[], iceRetries=0;
-      let rtt=0, rdbPingId=0, rdbPingSent=0, rdbPongFor=0;
-      let rdbInFlight=false, rdbDirty=false, rdbUrgent=false, lastRdbAt=0, rdbTm=0, retryTm=0;
-
-      function enqueueRel(o){
-        relSeq++;
-        const ph=o&&o.ph;
-        if(ph==='co_hi'||ph==='co_sync'||ph==='co_ev'||ph==='co_ak'||ph==='d_ready'||ph==='d_go'){
-          relQueue=relQueue.filter(x=>!(x[1]&&x[1].ph===ph));
-        }
-        relQueue.push([relSeq,o]);
-        if(relQueue.length>20) relQueue.shift();
-      }
-      function scheduleRdb(urgent){
-        if(closed||!off) return;
-        rdbDirty=true; if(urgent) rdbUrgent=true;
-        if(rdbInFlight||rdbTm) return;
-        const wait=rdbUrgent?0:Math.max(0,55-(Date.now()-lastRdbAt));
-        if(wait<=0) flushRdb();
-        else rdbTm=setTimeout(()=>{ rdbTm=0; flushRdb(); },wait);
-      }
-      function flushRdb(){
-        if(closed||!off||!rdbDirty) return;
-        const env={_phrt:2,sid:mySid};
-        if(relQueue.length) env.mq=relQueue;
-        if(!p2pFastOpen&&lastFastMsg!==null){ env.fast=lastFastMsg; env.fSeq=fastSeq; }
-        if(sig.forPeer&&(sig.desc||sig.ice.length)) env.sig=sig;
-        if(!p2pFastOpen&&rdbPingId) env.pg=rdbPingId;
-        if(!p2pFastOpen&&rdbPongFor) env.po=rdbPongFor;
-        rdbInFlight=true; rdbDirty=false; rdbUrgent=false; lastRdbAt=Date.now();
-        D.set(mine,{d:JSON.stringify(env),t:Date.now()}).catch(er).finally(()=>{
-          rdbInFlight=false;
-          if(!closed&&rdbDirty) scheduleRdb(rdbUrgent);
-        });
-      }
-      function closePC(){
-        clearTimeout(retryTm); retryTm=0;
-        p2pRelOpen=false; p2pFastOpen=false; remoteDescSet=false; appliedIce=0; pendingIce=[];
-        sig={gen:0,forPeer:'',desc:null,ice:[]};
-        for(const dc of [dcRel,dcFast]){
-          if(!dc) continue;
-          try{ dc.onopen=dc.onclose=dc.onerror=dc.onmessage=null; dc.close(); }catch(x){}
-        }
-        dcRel=dcFast=null;
-        if(pc){
-          try{ pc.onicecandidate=pc.oniceconnectionstatechange=pc.ondatachannel=null; pc.close(); }catch(x){}
-          pc=null;
-        }
-      }
-      function sendPing(){
-        if(closed) return;
-        const now=Date.now();
-        if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){
-          try{ dcFast.send(JSON.stringify({_pg:now})); }catch(x){}
-        } else if(peerSid){
-          rdbPingId=now; rdbPingSent=now; scheduleRdb(false);
-        }
-      }
-      function setupDC(dc){
-        const isFast=dc.label==='fast';
-        dc.onopen=()=>{
-          if(closed){ try{ dc.close(); }catch(x){} return; }
-          if(isFast) p2pFastOpen=true; else p2pRelOpen=true;
-          iceRetries=0; sendPing();
-          if(p2pRelOpen&&p2pFastOpen) deliver({_p2p:true});
-        };
-        dc.onclose=()=>{ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
-        dc.onerror=()=>{ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
-        dc.onmessage=ev=>{
-          if(closed) return;
-          try{
-            const o=JSON.parse(ev.data);
-            if(!o||typeof o!=='object') return;
-            if(o._pg){ try{ if(dc.readyState==='open') dc.send(JSON.stringify({_po:o._pg})); }catch(x){} return; }
-            if(o._po){ const d=Date.now()-o._po; if(d>=0&&d<10000) rtt=rtt?Math.round(rtt*0.6+d*0.4):d; return; }
-            deliver(o);
-          }catch(x){ console.error('PH.rt dc',x); }
-        };
-      }
-      function makePC(gen,targetSid){
-        if(typeof RTCPeerConnection!=='function') return null;
-        closePC();
-        pcGen=gen;
-        sig={gen,forPeer:targetSid,desc:null,ice:[]};
-        const curPc=new RTCPeerConnection(RTC_CFG);
-        pc=curPc;
-        curPc.onicecandidate=ev=>{
-          if(closed||pc!==curPc||!ev.candidate) return;
-          if(sig.ice.length<40){
-            const c=ev.candidate.toJSON?ev.candidate.toJSON():{candidate:ev.candidate.candidate,sdpMid:ev.candidate.sdpMid,sdpMLineIndex:ev.candidate.sdpMLineIndex};
-            sig.ice.push(c);
-            scheduleRdb(true);
-          }
-        };
-        curPc.oniceconnectionstatechange=()=>{
-          if(closed||pc!==curPc) return;
-          const st=curPc.iceConnectionState;
-          if(st==='failed'||st==='closed'){
-            p2pRelOpen=false; p2pFastOpen=false;
-            if(initiator&&iceRetries<3&&peerSid){
-              iceRetries++; clearTimeout(retryTm);
-              retryTm=setTimeout(()=>{ if(!closed&&peerSid&&!(p2pRelOpen&&p2pFastOpen)) startOffer(peerSid); },2200*iceRetries);
-            }
-          } else if(st==='disconnected'){
-            clearTimeout(retryTm);
-            retryTm=setTimeout(()=>{
-              if(!closed&&pc===curPc&&(curPc.iceConnectionState==='disconnected'||curPc.iceConnectionState==='failed')){
-                p2pRelOpen=false; p2pFastOpen=false;
-                if(initiator&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); }
-              }
-            },3500);
-          }
-        };
-        return curPc;
-      }
-      function startOffer(targetSid){
-        const curPc=makePC(pcGen+1,targetSid); if(!curPc) return;
-        try{
-          dcRel=curPc.createDataChannel('rel',{ordered:true}); setupDC(dcRel);
-          dcFast=curPc.createDataChannel('fast',{ordered:false,maxRetransmits:0}); setupDC(dcFast);
-          curPc.createOffer().then(of=>{
-            if(closed||pc!==curPc) return;
-            return curPc.setLocalDescription(of).then(()=>{
-              if(closed||pc!==curPc) return;
-              sig.desc={type:curPc.localDescription.type,sdp:curPc.localDescription.sdp};
-              scheduleRdb(true);
-              clearTimeout(retryTm);
-              retryTm=setTimeout(()=>{ if(!closed&&pc===curPc&&!(p2pRelOpen&&p2pFastOpen)&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); } },6500);
-            });
-          }).catch(x=>console.warn('PH.rt offer',x));
-        }catch(x){ console.warn('PH.rt init',x); }
-      }
-      function handleOffer(remSig,fromSid){
-        const curPc=makePC(remSig.gen,fromSid); if(!curPc) return;
-        curPc.ondatachannel=ev=>{
-          if(closed||pc!==curPc) return;
-          const dc=ev.channel;
-          if(dc.label==='fast') dcFast=dc; else dcRel=dc;
-          setupDC(dc);
-        };
-        curPc.setRemoteDescription(remSig.desc).then(()=>{
-          if(closed||pc!==curPc) return;
-          remoteDescSet=true;
-          pendingIce.splice(0).forEach(c=>curPc.addIceCandidate(c).catch(()=>{}));
-          return curPc.createAnswer();
-        }).then(ans=>{
-          if(!ans||closed||pc!==curPc) return;
-          return curPc.setLocalDescription(ans).then(()=>{
-            if(closed||pc!==curPc) return;
-            sig.desc={type:curPc.localDescription.type,sdp:curPc.localDescription.sdp};
-            scheduleRdb(true);
-          });
-        }).catch(x=>console.warn('PH.rt answer',x));
-      }
-      let off=D.onValue(theirs,s=>{
-        if(closed) return;
-        try{
-          const v=s.val();
-          if(!v||!v.d){ if(!p2pRelOpen&&!p2pFastOpen) deliver(null); return; }
-          const env=JSON.parse(v.d);
-          if(!env||typeof env!=='object') return;
-          if(env._phrt!==2){ deliver(Object.assign(env,{t:v.t})); return; }
-          if(env.sid&&env.sid!==peerSid){
-            peerSid=env.sid; seenRelSeq=0; seenFastSeq=0; iceRetries=0;
-            closePC();
-            if(initiator) startOffer(peerSid);
-            scheduleRdb(true);
-          }
-          if(env.pg&&env.pg!==rdbPongFor){ rdbPongFor=env.pg; if(!p2pFastOpen) scheduleRdb(false); }
-          if(env.po&&env.po===rdbPingId&&rdbPingSent){
-            const d=Date.now()-rdbPingSent; rdbPingSent=0;
-            if(d>=0&&d<10000) rtt=rtt?Math.round(rtt*0.6+d*0.4):d;
-          }
-          if(env.sig&&env.sig.forPeer===mySid){
-            const rs=env.sig;
-            if(!initiator&&rs.desc&&rs.desc.type==='offer'){
-              if(!pc||pcGen!==rs.gen) handleOffer(rs,env.sid);
-            } else if(initiator&&rs.desc&&rs.desc.type==='answer'&&pc&&pcGen===rs.gen&&!remoteDescSet){
-              const curPc=pc;
-              curPc.setRemoteDescription(rs.desc).then(()=>{
-                if(closed||pc!==curPc) return;
-                remoteDescSet=true;
-                pendingIce.splice(0).forEach(c=>curPc.addIceCandidate(c).catch(()=>{}));
-              }).catch(x=>console.warn('PH.rt setAns',x));
-            }
-            if(pc&&pcGen===rs.gen&&Array.isArray(rs.ice)){
-              for(let i=appliedIce;i<rs.ice.length;i++){
-                if(remoteDescSet) pc.addIceCandidate(rs.ice[i]).catch(()=>{});
-                else pendingIce.push(rs.ice[i]);
-              }
-              appliedIce=rs.ice.length;
-            }
-          }
-          if(Array.isArray(env.mq)){
-            for(let i=0;i<env.mq.length;i++){
-              const item=env.mq[i];
-              if(Array.isArray(item)&&item[0]>seenRelSeq){ seenRelSeq=item[0]; deliver(Object.assign({},item[1],{t:v.t})); }
-            }
-          } else if(env.msg&&env.mSeq>seenRelSeq){ seenRelSeq=env.mSeq; deliver(Object.assign({},env.msg,{t:v.t})); }
-          if(env.fast&&env.fSeq>seenFastSeq&&!p2pFastOpen){ seenFastSeq=env.fSeq; deliver(Object.assign({},env.fast,{t:v.t})); }
-        }catch(x){ console.error('PH.rt onValue',x); }
-      },er);
-      D.onDisconnect(mine).remove().catch(()=>{});
-      const pingIv=setInterval(sendPing,2500);
-      const kaIv=setInterval(()=>{ if(!closed&&p2pRelOpen&&p2pFastOpen) scheduleRdb(false); },6000);
-      const chn={
-        send:o=>{
-          if(closed||!off) return;
-          const isLeave=o&&o.ph==='leave';
-          if(p2pRelOpen&&dcRel&&dcRel.readyState==='open'){
-            try{
-              dcRel.send(JSON.stringify(o));
-              if(!isLeave) return;
-            }catch(x){ p2pRelOpen=false; }
-          }
-          enqueueRel(o); scheduleRdb(true);
-        },
-        sendFast:o=>{
-          if(closed||!off) return;
-          if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){
-            if(dcFast.bufferedAmount<16384){
-              try{ dcFast.send(JSON.stringify(o)); return; }catch(x){ p2pFastOpen=false; }
-            } else return;
-          }
-          lastFastMsg=o; fastSeq++; scheduleRdb(false);
-        },
-        isP2P:()=>!!(p2pRelOpen&&p2pFastOpen),
-        stats:()=>({mode:(p2pRelOpen&&p2pFastOpen)?'p2p':(peerSid?'relay':'wait'),rtt,p2p:!!(p2pRelOpen&&p2pFastOpen),ice:pc?pc.iceConnectionState:'none'}),
-        close:withLeave=>{
-          if(closed) return;
-          closed=true;
-          PH.rt._o.delete(chn);
-          clearInterval(pingIv); clearInterval(kaIv); clearTimeout(rdbTm); clearTimeout(retryTm);
-          try{ off&&off(); }catch(x){}
-          off=null;
-          if(withLeave){
-            const lv=typeof withLeave==='object'?withLeave:{ph:'leave'};
-            const hadP2P=p2pRelOpen&&dcRel&&dcRel.readyState==='open';
-            if(hadP2P){ try{ dcRel.send(JSON.stringify(lv)); }catch(x){} setTimeout(closePC,140); }
-            else closePC();
-            enqueueRel(lv);
-            D.set(mine,{d:JSON.stringify({_phrt:2,sid:mySid,mq:[[relSeq,lv]]}),t:Date.now()}).catch(()=>{});
-            setTimeout(()=>{ if(PH.rt._gen[key]===myGen) D.remove(mine).catch(()=>{}); },380);
-          } else {
-            closePC();
-            if(PH.rt._gen[key]===myGen) D.remove(mine).catch(()=>{});
-          }
-        }
-      };
-      PH.rt._o.add(chn);
-      scheduleRdb(true);
-      return chn;
-    },
-    _o:new Set(),
-    _gen:{},
-    closeAll:()=>{ Array.from(PH.rt._o).forEach(c=>{ try{ c.close(true); }catch(x){} }); }
-  };
-  addEventListener('pagehide',()=>{ try{PH.rt.closeAll()}catch(x){} });
   PH.signOut=async()=>{
     if(!user){ toast('You are not signed in'); return; }
     if(!await ask('Sign out? Your progress stays on this phone.','Sign out','Cancel')) return;
