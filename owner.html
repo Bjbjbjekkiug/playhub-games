@@ -417,7 +417,7 @@ function card(g){
 function viewGames(){
   var last=S.games.filter(function(g){ return g.last && playable(g); }).sort(function(a,b){ return b.last-a.last; })[0];
   var h='';
-  if(last) h+='<section class="card cont" style="--c:'+esc(last.color)+'"><div class="ic">'+esc(last.emoji)+'</div><div class="t"><h2 dir="auto">'+esc(last.name)+'</h2><p>Played '+ago(last.last)+'</p></div><button class="btn blue" data-act="play" data-id="'+last.id+'">Play</button></section>';
+  if(last) h+='<section class="card cont" style="--c:'+esc(last.color)+'"><div class="ic">'+esc(last.emoji)+'</div><div class="t"><h2 dir="auto">'+esc(last.name)+'</h2><p>Played '+ago(last.last)+'</p></div>'+(stale&&stale[last.id]?'<button class="btn blue" data-up="'+esc(last.id)+'" style="margin-right:6px">⬆ Update</button>':'')+'<button class="btn blue" data-act="play" data-id="'+last.id+'">Play</button></section>';
   h+='<div class="sec"><h2>My games</h2><span style="display:flex;gap:8px">'+(isOwner()?'<button class="btn ghost sm" data-act="add">+ Add game</button><button class="btn ghost sm" data-x="soon">Coming soon</button><button class="btn ghost sm" data-act="feed-check">⟳</button>':'<button class="btn ghost sm" data-act="feed-check">⟳ New games</button>')+'</span></div>';
   h+='<div class="grid">'+S.games.map(card).join('')+(isOwner()?'<div class="card addcard" data-act="add" role="button" tabindex="0"><b>+</b>Add a game</div>':'')+'</div>';
   return h;
@@ -774,7 +774,7 @@ function saveFriend(code,fu){
     if(!o||typeof o.id!=='string'||typeof o.n!=='string') throw 0;
   }catch(e){ toast('That code doesn’t look right'); return; }
   if(o.id===S.me.id){ toast('That’s your own code'); return; }
-  if(!code&&window.PH.request&&/^\w{10,128}$/.test(o.f||'')){ window.PH.request(o); closeSheet(); return; }
+  if(!code&&window.PH.request&&localStorage.getItem('ph_uid')&&/^\w{10,128}$/.test(o.f||'')){ window.PH.request(o); closeSheet(); return; }
   var f={fu:fu,id:o.id.slice(0,24),name:o.n.slice(0,20)||'Friend',avatar:Array.from(String(o.a||'🙂')).slice(0,2).join(''),
     color:/^#[0-9a-f]{6}$/i.test(o.c)?o.c:'#3b6cff',xp:Math.max(0,Math.min(1e7,parseInt(o.x,10)||0)),ach:Math.max(0,parseInt(o.k,10)||0),
     pg:(o.p&&typeof o.p==='object')?Object.keys(o.p).slice(0,12).reduce(function(m,k){ m[String(k).slice(0,30)]=Math.max(0,Math.min(100,+o.p[k]||0)); return m; },{}):{},games:Array.isArray(o.g)?o.g.slice(0,12).map(function(x){ return String(x).slice(0,30); }):[],updated:parseInt(o.u,10)||Date.now(),snap:cleanSnap(o.s)};
@@ -1343,11 +1343,11 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
     if(!safeKey) return null;
     var topic='playhub_pp_v3_9x7k/'+safeKey;
     var mySid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-    var closed=false, peerSid='', wsSeq=0, seenSeq=0, socks=[];
+    var closed=false, peerSid='', wsSeq=0, seenMax=0, seenSet=new Set(), socks=[];
     var pc=null, dcRel=null, dcFast=null, p2pRelOpen=false, p2pFastOpen=false;
     var pcGen=0, remoteDescSet=false, pendingIce=[], iceRetries=0, rtt=0;
     var retryTm=0, hiIv=0, pingIv=0, wsPingIv=0, lastFastAt=0, wsPingId=0, wsPingSent=0;
-    function deliver(o){ try{ onMsg&&onMsg(o); }catch(x){ console.error('PH.rt onMsg',x); } }
+    function deliver(o){ try{ if(o&&typeof o==='object'&&o.t==null&&!o._p2p) o=Object.assign({t:Date.now()},o); onMsg&&onMsg(o); }catch(x){ console.error('PH.rt onMsg',x); } }
     function pub(kind,data,to){
       if(closed) return;
       var env={_s:mySid,_q:++wsSeq,_k:kind};
@@ -1432,7 +1432,7 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
             if(closed||pc!==curPc) return;
             pub('sig',{g:pcGen,desc:{type:curPc.localDescription.type,sdp:curPc.localDescription.sdp}},targetSid);
             clearTimeout(retryTm);
-            retryTm=setTimeout(function(){ if(!closed&&pc===curPc&&!(p2pRelOpen&&p2pFastOpen)&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); } },6500);
+            retryTm=setTimeout(function(){ if(!closed&&pc===curPc&&!(p2pRelOpen&&p2pFastOpen)&&curPc.iceConnectionState!=='connected'&&curPc.iceConnectionState!=='completed'&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); } },9500);
           });
         }).catch(function(x){ console.warn('PH.rt offer',x); });
       }catch(x){ console.warn('PH.rt init',x); }
@@ -1463,14 +1463,16 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
       if(!env||!env._s||env._s===mySid) return;
       if(env.to&&env.to!==mySid) return;
       if(env._s!==peerSid){
-        peerSid=env._s; seenSeq=0; iceRetries=0;
+        peerSid=env._s; seenMax=0; seenSet.clear(); iceRetries=0;
         closePC();
         pub('hi',1,peerSid);
         if(mySid<peerSid) startOffer(peerSid);
       }
       if(typeof env._q==='number'){
-        if(env._q<=seenSeq) return;
-        seenSeq=env._q;
+        if(env._q<=seenMax-250||seenSet.has(env._q)) return;
+        seenSet.add(env._q);
+        if(env._q>seenMax) seenMax=env._q;
+        if(seenSet.size>320){ seenSet.forEach(function(v){ if(v<=seenMax-250) seenSet.delete(v); }); }
       }
       var k=env._k;
       if(k==='pg'){ pub('po',env.d,env._s); return; }
@@ -1569,7 +1571,7 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
         pub('fast',o);
       },
       isP2P:function(){ return !!(p2pRelOpen&&p2pFastOpen); },
-      stats:function(){ return {mode:(p2pRelOpen&&p2pFastOpen)?'p2p':(peerSid?'relay':'wait'),rtt:rtt,p2p:!!(p2pRelOpen&&p2pFastOpen),ice:pc?pc.iceConnectionState:'none'}; },
+      stats:function(){ var up=socks.some(function(s){ return s.ready; }); return {mode:(p2pRelOpen&&p2pFastOpen)?'p2p':(peerSid?'relay':'wait'),rtt:rtt,p2p:!!(p2pRelOpen&&p2pFastOpen),ice:pc?pc.iceConnectionState:'none',up:up}; },
       close:function(withLeave){
         if(closed) return;
         closed=true;
@@ -1590,15 +1592,20 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
     window.PH.rt._o.add(chn);
     return chn;
   }
+  function fuid(){ try{ return localStorage.getItem('ph_uid')||''; }catch(e){ return ''; } }
   window.PH.rt={
     v:3, fast:true, noAuth:true,
     ok:function(){ return true; },
-    uid:function(){ return S.me.id; },
+    fuid:fuid,
+    uid:function(){ return fuid()||S.me.id; },
     openRoom:openRoom,
     open:function(fid,onMsg,onErr){
       if(!fid) return null;
-      var key=String(fid).indexOf('room:')===0?String(fid).slice(5):'pair_'+[S.me.id,String(fid)].sort().join('_');
-      return openRoom(key,onMsg,onErr);
+      var s=String(fid);
+      if(s.indexOf('room:')===0) return openRoom('code_'+s.slice(5).toUpperCase().replace(/[^A-Z0-9]/g,''),onMsg,onErr);
+      var mf=fuid();
+      if(/^[\w-]{20,}$/.test(mf)&&/^[\w-]{20,}$/.test(s)) return openRoom('gpair_'+[mf,s].sort().join('_'),onMsg,onErr);
+      return openRoom('pair_'+[S.me.id,s].sort().join('_'),onMsg,onErr);
     },
     _o:new Set(),
     closeAll:function(){ Array.from(window.PH.rt._o).forEach(function(c){ try{ c.close(true); }catch(x){} }); }
@@ -1606,7 +1613,7 @@ window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser
   addEventListener('pagehide',function(){ try{ window.PH.rt.closeAll(); }catch(x){} });
 })();
 /* ---------- file updates: compare the saved file with the one on GitHub ---------- */
-var repoSha={}, stale={}, shaAt=0;
+var repoSha={}, rawBuf={}, stale={}, shaAt=0;
 async function gitSha(buf){ var h=new TextEncoder().encode('blob '+buf.byteLength+'\0'), a=new Uint8Array(h.length+buf.byteLength); a.set(h); a.set(new Uint8Array(buf),h.length);
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',a))).map(function(x){ return x.toString(16).padStart(2,'0'); }).join(''); }
 function bundledOf(id){ return BUNDLED.find(function(b){ return b.id===id; }); }
@@ -1614,18 +1621,31 @@ function gamePath(g){ var b=bundledOf(g.id); return (g.remote&&g.remote.file)||(
 async function savedFile(g){ var keys=bundledOf(g.id)?['o:'+g.id,'b:'+g.id]:[g.id];
   for(var i=0;i<keys.length;i++){ try{ var r=await DB.get(keys[i]); if(r) return await new Blob([r]).arrayBuffer(); }catch(e){} } return null; }
 async function markStale(){ var next={}, n=0;
-  for(var i=0;i<S.games.length;i++){ var g=S.games[i], want=repoSha[gamePath(g)]; if(!want||g.type!=='file'||g.soon) continue;
+  for(var i=0;i<S.games.length;i++){ var g=S.games[i], want=repoSha[gamePath(g)]; if(!want||(g.type!=='file'&&!bundledOf(g.id))||g.soon) continue;
     var buf=await savedFile(g); if(buf&&(await gitSha(buf))!==want){ next[g.id]=want; if(!stale[g.id]) n++; } }
   stale=next; render(); if(n) toast(n+' update'+(n===1?'':'s')+' ready'); }
 async function checkFiles(force){
   if(!force&&Date.now()-shaAt<120000) return; shaAt=Date.now();
   try{ var h={'Accept':'application/vnd.github+json'}; if(ownerToken()) h.Authorization='Bearer '+ownerToken();
-    var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/games?t='+Date.now(),{headers:h,cache:'no-store'}); if(!r.ok) return;
-    (await r.json()).forEach(function(f){ repoSha[f.path]=f.sha; }); await markStale();
+    var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/games?t='+Date.now(),{headers:h,cache:'no-store'});
+    if(r.ok){ (await r.json()).forEach(function(f){ repoSha[f.path]=f.sha; }); await markStale(); return; }
+  }catch(e){}
+  /* Fallback when api.github.com is rate-limited (403 on shared Wi-Fi/mobile NAT): check raw CDN directly */
+  try{
+    for(var i=0;i<S.games.length;i++){
+      var g=S.games[i]; if((g.type!=='file'&&!bundledOf(g.id))||g.soon) continue;
+      if(!(await savedFile(g))) continue;
+      var p=gamePath(g);
+      try{ var rr=await fetch('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+p+'?t='+Date.now(),{cache:'no-store'});
+        if(rr.ok){ var b=await rr.arrayBuffer(); repoSha[p]=await gitSha(b); rawBuf[p]=b; }
+      }catch(x){}
+    }
+    await markStale();
   }catch(e){} }
 async function applyUpdate(id){
   var g=gameById(id), want=stale[id]; if(!g||!want) return; var path=gamePath(g), buf=null;
   toast('Updating '+g.name+'…');
+  if(rawBuf[path]&&(await gitSha(rawBuf[path]))===want) buf=rawBuf[path];
   var tries=[['https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+path+'?t='+Date.now(),{}],['https://api.github.com/repos/'+feedRepo()+'/contents/'+path,{'Accept':'application/vnd.github.raw+json'}]];
   for(var i=0;i<tries.length&&!buf;i++){ try{ var r=await fetch(tries[i][0],{headers:tries[i][1],cache:'no-store'}); if(r.ok){ var b=await r.arrayBuffer(); if((await gitSha(b))===want) buf=b; } }catch(e){} }
   if(!buf){ toast('Update failed. Try again in a few minutes'); return; }
@@ -1637,10 +1657,12 @@ var plainCard=card;
 card=function(g){ var h=plainCard(g).replace(/<button class="btn ghost sq" data-act="dl"[^>]*aria-label="Update">⬆<\/button>/,'');
   return stale[g.id]?h.replace('<button class="btn ghost sq" data-act="edit"','<button class="btn play blue" data-up="'+esc(g.id)+'">⬆ Update</button><button class="btn ghost sq" data-act="edit"'):h; };
 window.addEventListener('click',function(e){ var t=e.target.closest&&e.target.closest('[data-up]'); if(!t) return; e.preventDefault(); e.stopPropagation(); applyUpdate(t.dataset.up); },true);
-/* built-in games play the saved copy, so a new version waits for the Update button */
+/* built-in games auto-update if a newer version on GitHub was detected (while still working offline from cache) */
 playBundled=async function(g,b){
   if(loading||cur) return; loading=true;
-  try{ var buf=await savedFile(g);
+  try{
+    if(stale[g.id]){ var ov=null; try{ ov=await DB.get('o:'+g.id); }catch(e){} if(!ov) await applyUpdate(g.id); }
+    var buf=await savedFile(g);
     if(!buf){ toast('Loading '+g.name+'…'); var t=await fetchGame('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+gamePath(g))||await fetchGame(b.url);
       if(!t){ toast('Could not load '+g.name+'. Check your connection'); return; }
       buf=await new Blob([t]).arrayBuffer(); try{ await DB.put('b:'+g.id,new Blob([buf],{type:'text/html'})); }catch(e){} }
