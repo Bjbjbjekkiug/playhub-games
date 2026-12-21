@@ -5893,7 +5893,9 @@ const nums=()=>{const sv=window.__SVX&&window.__SVX.get()||{};return{c:coins,k:u
 function fullDoc(){const a=new Uint8Array(Math.ceil(N/8));for(let i=0;i<N;i++)if(D[i].state==2)a[i>>3]|=1<<(i&7);let q='';for(let k=0;k<a.length;k+=8192)q+=String.fromCharCode.apply(null,a.subarray(k,k+8192));return{ids:btoa(q),n:nums()}}
 function emit(a){seq++;evq.push([seq].concat(a));if(evq.length>600)evq.shift();dirty=true}
 function pres(){return[+P.x.toFixed(2),+P.y.toFixed(2),+P.z.toFixed(2),+yaw.toFixed(2),hub,loc,pr]}
-function doc(){const d={ph:'co',sid:sid,ps:peer.sid||'',mg:peer.merged?1:0,ak:peer.last,av:me,pp:pres()};if(C.live)d.ev=JSON.stringify(evq.filter(e=>e[0]>peer.ak));else d.full=C.full;if(C.dr)d.dr=JSON.stringify(C.dr);return d}
+const myHand=()=>plS==1&&hs>=held.length?-2:(held.length&&D[held[hs]]?D[held[hs]].t:-1);
+let lastHand=-1;
+function doc(){const d={ph:'co',sid:sid,ps:peer.sid||'',mg:peer.merged?1:0,ak:peer.last,av:me,pp:pres(),ht:myHand()};if(C.live)d.ev=JSON.stringify(evq.filter(e=>e[0]>peer.ak));else d.full=C.full;if(C.dr)d.dr=JSON.stringify(C.dr);return d}
 function send(){if(!ch)return;lastSend=Date.now();dirty=false;try{ch.send(hubCopy(doc()))}catch(e){console.error('coop send',e);const x=document.getElementById('co_t');if(x)x.textContent='Send error: '+e.message}}
 function stop(leave){if(!C.on&&!ch)return;C.on=false;C.live=false;clearInterval(tm);clearInterval(wd);if(ch){try{if(leave)ch.send(hubCopy({ph:'leave',sid:sid}))}catch(e){}try{ch.close()}catch(e){}ch=null}if(av){try{S.remove(av)}catch(e){}av=null}hideOv();C.vm=null;C.dr=null}
 function gone_(){if(gone)return;gone=true;stop(false);showOv(T('🚪 החבר יצא – חוזרים ל-Play Hub','🚪 Your friend left – back to Play Hub'));setTimeout(()=>{try{parent.postMessage({hub:'exit'},'*')}catch(e){}},1400)}
@@ -5922,7 +5924,8 @@ function onMsg(m){if(gone)return;if(m){m=Object.assign({},m);try{if(typeof m.ev=
  if(m.sid!==peer.sid){peer={sid:m.sid,last:0,ak:0,merged:false,mg:false,pp:null,ppT:0,av:null,dr:null};if(!C.live){send()}}
  peer.rx=Date.now();
  if(m.av&&(!peer.av||peer.av.seed!==m.av.seed||peer.av.g!==m.av.g)){peer.av=m.av;if(avObj){try{S.remove(avObj)}catch(e){}avObj=null}}
- if(m.pp){peer.pp=m.pp;peer.ppT=Date.now()}
+ if(typeof m.ht==='number')peer.ht=m.ht;
+  if(m.pp){peer.pp=m.pp;peer.ppT=Date.now()}
  const fresh=m.ps===sid;
  if(!fresh)return;
  if(typeof m.ak==='number')peer.ak=Math.max(peer.ak,m.ak);
@@ -5941,10 +5944,12 @@ function frame(t){requestAnimationFrame(frame);if(!C.on||!peer||!peer.av){if(avO
  if(isNaN(cx)){cx=pp[0];cy=pp[1];cz=pp[2];cyaw=pp[3]}
  const px=cx,pz=cz,k=Math.min(1,dt*9);cx+=(pp[0]-cx)*k;cy+=(pp[1]-cy)*k;cz+=(pp[2]-cz)*k;let dy=pp[3]-cyaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));cyaw+=dy*k;
  const sp=Math.hypot(cx-px,cz-pz)/Math.max(dt,.001);ph_+=sp*dt*1.6;const sw=Math.sin(ph_)*Math.min(1,sp/4)*.7,u=avObj.userData;
- avObj.position.set(cx,cy,cz);avObj.rotation.y=cyaw;u.lg[0].rotation.x=sw;u.lg[1].rotation.x=-sw;u.ar[0].rotation.x=-sw;u.ar[1].rotation.x=sw}
+ avObj.position.set(cx,cy,cz);avObj.rotation.y=cyaw;u.lg[0].rotation.x=sw;u.lg[1].rotation.x=-sw;u.ar[0].rotation.x=-sw;u.ar[1].rotation.x=sw;
+  const ht=peer.ht===undefined?-1:peer.ht;if(u.ht!==ht){if(u.item)avObj.remove(u.item);u.item=null;u.ht=ht;if(ht!==-1)try{const it=outl(ht===-2?mkPlush():mkHeld(ht));it.scale.setScalar(ht===-2?.5:.8);it.position.set(.45,1.45,-.8);avObj.add(it);u.item=it}catch(e){console.error('coop hand',e)}}
+  if(u.item)u.ar[1].rotation.x=1.25}
 if(!rafOn){rafOn=true;requestAnimationFrame(frame)}
 /* ---------- poll local changes ---------- */
-function poll(){if(!C.live)return;const sv=window.__SVX&&window.__SVX.get();
+function poll(){if(!C.live)return;const h=myHand();if(h!==lastHand){lastHand=h;dirty=true}const sv=window.__SVX&&window.__SVX.get();
  if(coins!==lastC){emit(['c',coins-lastC]);lastC=coins}
  for(const n of['carry','sp'])if(up[n]!==lastU[n]){emit(['u',n,up[n]-lastU[n]]);lastU[n]=up[n]}
  if(sv)for(const n in lastV){const v=+sv[n]||0;if(v!==lastV[n]){emit(['v',n,v-lastV[n]]);lastV[n]=v}}}
@@ -5963,12 +5968,12 @@ function boot(){if(C.on)return;const X=SLX(),s=X&&X.get();if(!s||s.mode!=='multi
  let rt=null;try{rt=window.parent!==window&&window.parent.PH&&window.parent.PH.rt}catch(e){}
  if(!rt||!rt.ok||!rt.ok()){showOv(T('משחק משותף דורש התחברות עם Google ב-Play Hub, ופתיחת המשחק מתוך ה-Hub.','Playing together needs Google sign-in in Play Hub, and the game opened from the hub.'));return}
  const uid=fr.uid||'';if(!/^[\w-]{10,}$/.test(uid)){showOv(T('לחבר הזה אין חשבון מחובר. בקשו ממנו להתחבר עם Google ב-Hub ולהוסיף אתכם מחדש.','This friend has no signed-in account. Ask them to sign in with Google in the hub and add you again.'));return}
- host=rt.uid()<uid;C.full=fullDoc();
+ host=rt.uid()<uid;C.fast=!!rt.fast;C.full=fullDoc();
  showOv(T('ממתינים ל','Waiting for ')+(fr.name||'')+T('… הוא/היא צריכים לפתוח את אותה שמירה.','… they need to open the same save.'));
  ch=rt.open(uid,onMsg,e=>{if(C.live)return;showOv(e==='permission-denied'?T('השרת עוד לא מאשר משחק משותף (צריך להוסיף את כלל "rooms" ב-Firebase).','The server does not allow playing together yet (the "rooms" rule must be added in Firebase).'):T('שגיאת חיבור: ','Connection error: ')+e)});
  if(!ch){showOv(T('לא ניתן להתחבר.','Could not connect.'));return}
  send();
- tm=setInterval(()=>{if(!ch)return;const n=Date.now();if(!C.live&&ov){let x=document.getElementById('co_d');if(!x){x=document.createElement('div');x.id='co_d';x.style.cssText='font:400 13px monospace;direction:ltr;opacity:.8';ov.appendChild(x)}x.textContent='me '+rt.uid().slice(0,6)+' | friend '+uid.slice(0,6)+' | friend data: '+(peer.sid?'yes':'no')}if(!C.live){if(n-lastSend>1500)send();return}if(n-pollT>240){pollT=n;poll()}if(dirty&&n-lastSend>230)send();else if(n-lastSend>1000)send()},120);
+ tm=setInterval(()=>{if(!ch)return;const n=Date.now();if(!C.live&&ov){let x=document.getElementById('co_d');if(!x){x=document.createElement('div');x.id='co_d';x.style.cssText='font:400 13px monospace;direction:ltr;opacity:.8';ov.appendChild(x)}x.textContent='me '+rt.uid().slice(0,6)+' | friend '+uid.slice(0,6)+' | friend data: '+(peer.sid?'yes':'no')}if(!C.live){if(n-lastSend>1500)send();return}if(n-pollT>240){pollT=n;poll()}if(dirty&&n-lastSend>230)send();else if(n-lastSend>1000||(C.fast&&n-lastSend>230&&String(pres())!==C.lp)){C.lp=String(pres());send()}},120);
  wd=setInterval(()=>{if(C.live&&peer&&Date.now()-peer.rx>15000)gone_()},2000)}
 window.__coopBoot=boot;
 try{const m=document.getElementById('mm');if(m&&getComputedStyle(m).display==='none')setTimeout(boot,0)}catch(e){}
