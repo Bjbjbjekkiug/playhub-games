@@ -660,7 +660,8 @@ function viewMe(){
     '<div class="stat"><span>Total play time</span><b>'+fmtTime(S.stats.playSec)+'</b></div>'+
     '<div class="stat"><span>Achievements</span><b>'+achCount()+'</b></div></div>';
   h+=feedHtml();
-  h+='<div class="sec"><h2>Account</h2></div><div class="card pad"><p class="note">Saves your progress, friends and game data in one code. Keep it to get your account back on a new phone.</p><div class="row"><button class="btn blue" data-x="account">Copy account code</button><button class="btn ghost" data-x="login">Restore</button></div><div class="row" style="margin-top:10px"><button class="btn ghost" data-x="signout">☁️ Sign out</button></div></div>';
+  var em=''; try{ em=localStorage.getItem('ph_email')||''; }catch(e){}
+  h+='<div class="sec"><h2>Account</h2></div><div class="card pad">'+(em?'<p class="note" style="margin-bottom:8px">Signed in as <b>'+esc(em)+'</b></p>':'')+'<p class="note">Saves your progress, friends and game data in one code. Keep it to get your account back on a new phone.</p><div class="row"><button class="btn blue" data-x="account">Copy account code</button><button class="btn ghost" data-x="login">Restore</button></div><div class="row" style="margin-top:10px"><button class="btn ghost" data-x="switchacc">🔄 '+(em?'Switch account':'Sign in with Google')+'</button>'+(em?'<button class="btn ghost" data-x="signout">☁️ Sign out</button>':'')+'</div></div>';
   h+='<div class="sec"><h2>Reset</h2></div><div class="card pad"><button class="btn pink" data-act="reset">Erase progress</button></div>';
   return h;
 }
@@ -1299,6 +1300,7 @@ document.addEventListener('click',async function(e){
   else if(x==='create'){ var n=$('#gn').value.trim().slice(0,16); if(!n){ toast('Write a name'); return; } S.me.name=n; S.nameAt=Date.now(); S.onboarded=1; hubName(); evaluate(); save(); $('#gate').remove(); render(); }
   else if(x==='restore') restoreAccount($('#acode').value);
   else if(x==='signout'){ if(window.PH&&window.PH.signOut) window.PH.signOut(); else toast('You are not signed in'); }
+  else if(x==='switchacc'){ if(window.PH&&window.PH.switchAccount) window.PH.switchAccount(); else if(window.PH&&window.PH.signIn) window.PH.signIn(); else toast('Still loading, try again in a few seconds'); }
   else if(x==='account') copyText(accountCode());
   else if(x==='login') openSheet('<h2>Restore your account</h2>'+restoreBox());
   else if(x==='prereg'){ g.prereg=1; save(); render(); toast('Registered! The reward arrives at release'); }
@@ -1323,7 +1325,7 @@ if(!S.onboarded&&S.me.name!=='Player') S.onboarded=1;
 evaluate();
 render();
 if(!S.onboarded) gate(); else { hubName(); save(); }
-window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser:function(){ gate('new'); },code:myCode,owner:false,friends:function(list){ list.forEach(function(x){ saveFriend(x[0],x[1]); }); var ids=list.map(function(x){return x[1];}); S.friends=S.friends.filter(function(f){ return !f.fu||ids.indexOf(f.fu)>-1; }); save(); if(!cur) render(); }};
+window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser:function(){ gate('new'); },code:myCode,owner:false,refresh:function(){ if(!cur) render(); },friends:function(list){ list.forEach(function(x){ saveFriend(x[0],x[1]); }); var ids=list.map(function(x){return x[1];}); S.friends=S.friends.filter(function(f){ return !f.fu||ids.indexOf(f.fu)>-1; }); save(); if(!cur) render(); }};
 /* ---------- file updates: compare the saved file with the one on GitHub ---------- */
 var repoSha={}, stale={}, shaAt=0;
 async function gitSha(buf){ var h=new TextEncoder().encode('blob '+buf.byteLength+'\0'), a=new Uint8Array(h.length+buf.byteLength); a.set(h); a.set(new Uint8Array(buf),h.length);
@@ -1439,9 +1441,12 @@ btn.style.cssText='position:fixed;right:12px;bottom:calc(84px + env(safe-area-in
 btn.textContent='☁️ …'; document.body.appendChild(btn); btn.className='ph-cloud';
 document.head.insertAdjacentHTML('beforeend','<style>#gate:has([data-cloud]){display:flex;flex-direction:column;justify-content:center}body:has(#gate) .ph-cloud{display:none}</style>');
 new MutationObserver(()=>btn.hidden=document.body.classList.contains('playing')).observe(document.body,{attributes:true,attributeFilter:['class']});
-let booting=null;
+let booting=null, _resolveAuth=null;
+PH.authReady=new Promise(r=>{ _resolveAuth=r; });
 const stub=()=>{ toast('Connecting…'); start().then(()=>{ if(PH.signIn!==stub) PH.signIn(); },e=>{ if(PH.signIn!==stub) PH.signIn(); else toast('Could not connect: '+((e&&(e.code||e.message))||e)); }); };
 PH.signIn=stub;
+const swStub=()=>{ toast('Connecting…'); start().then(()=>{ if(PH.switchAccount!==swStub) PH.switchAccount(); },e=>{ if(PH.switchAccount!==swStub) PH.switchAccount(); else toast('Could not connect: '+((e&&(e.code||e.message))||e)); }); };
+PH.switchAccount=swStub;
 function start(){ if(!booting) booting=boot().catch(e=>{ booting=null; throw e; }); return booting; }
 async function boot(){
 try{
@@ -1449,12 +1454,13 @@ try{
   const app=A.initializeApp({apiKey:"AIzaSyAXbHvTg4AWtz4j3PSCvW1Cwg3eZ_D7iJ8",authDomain:"playhub-f70cf.firebaseapp.com",projectId:"playhub-f70cf",storageBucket:"playhub-f70cf.firebasestorage.app",messagingSenderId:"612003068183",appId:"1:612003068183:web:a81d70203ed29de0bbdf52"});
   const rdb=D.getDatabase(app,'https://playhub-f70cf-default-rtdb.firebaseio.com');
   const auth=U.getAuth(app), db=F.getFirestore(app);
-  let user=null, ready=false, busy=false, last='';
+  let user=null, ready=false, busy=false, last='', authResolved=false;
+  const googleProv=()=>{ const p=new U.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'}); return p; };
   const ref=()=>F.doc(db,'saves',user.uid);
   const mark=t=>localStorage.setItem('ph_sync',user.uid+'|'+t);
   function snapshot(){
     const ls={};
-    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k!==KEY&&k!=='playhub_owner'&&k!=='ph_sync'&&!k.startsWith('firebase')) ls[k]=localStorage.getItem(k); }
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k!==KEY&&k!=='playhub_owner'&&k!=='ph_sync'&&k!=='ph_email'&&k!=='ph_uid'&&!k.startsWith('firebase')) ls[k]=localStorage.getItem(k); }
     return JSON.stringify({state:PH.S,ls});
   }
   async function push(force){
@@ -1483,23 +1489,325 @@ try{
       else btn.textContent='☁️ Sync off, tap';
     }catch(e){ btn.textContent='⚠️ Tap to retry'; toast('Cloud error: '+(e.code||e.message)); }
   }
+  async function openGooglePicker(){
+    try{
+      await U.signInWithPopup(auth,googleProv());
+    }catch(e){
+      if(e&&e.code==='auth/popup-closed-by-user') return;
+      if(e&&e.code==='auth/popup-blocked'){ toast('Popup was blocked — allow popups for this site and tap again'); return; }
+      toast('Sign-in failed: '+(e.code||e.message)+(e.code==='auth/unauthorized-domain'?' | Add this to Firebase authorized domains: '+(location.hostname||location.protocol):''));
+    }
+  }
   btn.onclick=async()=>{
-    if(!user){ try{ await U.signInWithPopup(auth,new U.GoogleAuthProvider()); }catch(e){ toast('Sign-in failed: '+e.code+(e.code==='auth/unauthorized-domain'?' | Add this to Firebase authorized domains: '+(location.hostname||location.protocol):'')); } }
-    else if(ready) await push();
-    else await sync();
+    if(!user){ await openGooglePicker(); return; }
+    if(!ready){ await sync(); return; }
+    await push();
+    const d=document.createElement('dialog');
+    d.style.cssText='width:min(88vw,360px);border:3px solid #6c6ad0;border-radius:20px;background:#21214a;color:#fff;padding:20px;font:16px system-ui;text-align:center';
+    const p=document.createElement('p'); p.style.cssText='margin:0 0 16px;white-space:pre-wrap'; p.textContent='☁️ Signed in as:\n'+(user.email||user.displayName||user.uid); d.appendChild(p);
+    const row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
+    const mk=(lbl,bg,fn)=>{ const b=document.createElement('button'); b.textContent=lbl; b.style.cssText='padding:10px 14px;border-radius:12px;border:2px solid #6c6ad0;color:#fff;font:600 14px system-ui;background:'+bg+';cursor:pointer'; b.onclick=()=>{ d.close(); d.remove(); fn(); }; row.appendChild(b); };
+    mk('🔄 Switch account','#3b6cff',()=>PH.switchAccount());
+    mk('Sign out','transparent',()=>PH.signOut());
+    mk('Close','transparent',()=>{});
+    d.appendChild(row); d.onclose=()=>d.remove(); document.body.appendChild(d); d.showModal();
   };
-  PH.signIn=()=>btn.onclick();
-  /* live link for two-player games: one small doc per player under rooms/<uidA_uidB>/p/<uid> */
-  PH.rt={fast:true,ok:()=>!!user,uid:()=>user?user.uid:'',open:(fid,onMsg,onErr)=>{ if(!user||!fid) return null; const a=user.uid,key=[a,fid].sort().join('_'),mine=D.ref(rdb,'rooms/'+key+'/'+a),theirs=D.ref(rdb,'rooms/'+key+'/'+fid),er=e=>{try{onErr&&onErr(String(e.code||e.message).toLowerCase().replace('_','-'))}catch(x){}}; let off=D.onValue(theirs,s=>{try{const v=s.val();onMsg(v&&v.d?Object.assign(JSON.parse(v.d),{t:v.t}):null)}catch(x){}},er); D.onDisconnect(mine).remove().catch(()=>{}); const chn={send:o=>{if(!off)return; D.set(mine,{d:JSON.stringify(o),t:Date.now()}).catch(er)},close:()=>{PH.rt._o.delete(chn); try{off&&off()}catch(x){} off=null; D.remove(mine).catch(()=>{})}}; PH.rt._o.add(chn); return chn; },_o:new Set(),closeAll:()=>{ Array.from(PH.rt._o).forEach(c=>{ try{c.send({ph:'leave'})}catch(x){} try{c.close()}catch(x){} }); }};
+  PH.signIn=()=>openGooglePicker();
+  PH.switchAccount=async()=>{
+    try{ PH.rt&&PH.rt.closeAll&&PH.rt.closeAll(); }catch(e){}
+    await openGooglePicker();
+  };
+  /* real-time two-player link: WebRTC P2P DataChannels (30Hz UDP + reliable) signaled via rooms/<uidA_uidB>/<uid>, with automatic coalesced fast RTDB relay fallback */
+  const RTC_CFG={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'}],iceCandidatePoolSize:4};
+  PH.rt={
+    v:2,
+    fast:true,
+    ok:()=>!!user,
+    uid:()=>user?user.uid:'',
+    open:(fid,onMsg,onErr)=>{
+      if(!user||!fid) return null;
+      const a=user.uid, key=[a,fid].sort().join('_'), initiator=a<fid;
+      const myGen=(PH.rt._gen[key]=(PH.rt._gen[key]||0)+1);
+      const mine=D.ref(rdb,'rooms/'+key+'/'+a), theirs=D.ref(rdb,'rooms/'+key+'/'+fid);
+      const mySid=Math.random().toString(36).slice(2,10);
+      const er=e=>{ try{ onErr&&onErr(String((e&&(e.code||e.message))||e).toLowerCase().replace(/_/g,'-')); }catch(x){} };
+      const deliver=o=>{ try{ onMsg&&onMsg(o); }catch(x){ console.error('PH.rt onMsg',x); } };
+      let closed=false, peerSid='', relQueue=[], relSeq=0, lastFastMsg=null, fastSeq=0, seenRelSeq=0, seenFastSeq=0;
+      let sig={gen:0,forPeer:'',desc:null,ice:[]};
+      let pc=null, dcRel=null, dcFast=null, p2pRelOpen=false, p2pFastOpen=false;
+      let pcGen=0, appliedIce=0, remoteDescSet=false, pendingIce=[], iceRetries=0;
+      let rtt=0, rdbPingId=0, rdbPingSent=0, rdbPongFor=0;
+      let rdbInFlight=false, rdbDirty=false, rdbUrgent=false, lastRdbAt=0, rdbTm=0, retryTm=0;
+
+      function enqueueRel(o){
+        relSeq++;
+        const ph=o&&o.ph;
+        if(ph==='co_hi'||ph==='co_sync'||ph==='co_ev'||ph==='co_ak'||ph==='d_ready'||ph==='d_go'){
+          relQueue=relQueue.filter(x=>!(x[1]&&x[1].ph===ph));
+        }
+        relQueue.push([relSeq,o]);
+        if(relQueue.length>20) relQueue.shift();
+      }
+      function scheduleRdb(urgent){
+        if(closed||!off) return;
+        rdbDirty=true; if(urgent) rdbUrgent=true;
+        if(rdbInFlight||rdbTm) return;
+        const wait=rdbUrgent?0:Math.max(0,55-(Date.now()-lastRdbAt));
+        if(wait<=0) flushRdb();
+        else rdbTm=setTimeout(()=>{ rdbTm=0; flushRdb(); },wait);
+      }
+      function flushRdb(){
+        if(closed||!off||!rdbDirty) return;
+        const env={_phrt:2,sid:mySid};
+        if(relQueue.length) env.mq=relQueue;
+        if(!p2pFastOpen&&lastFastMsg!==null){ env.fast=lastFastMsg; env.fSeq=fastSeq; }
+        if(sig.forPeer&&(sig.desc||sig.ice.length)) env.sig=sig;
+        if(!p2pFastOpen&&rdbPingId) env.pg=rdbPingId;
+        if(!p2pFastOpen&&rdbPongFor) env.po=rdbPongFor;
+        rdbInFlight=true; rdbDirty=false; rdbUrgent=false; lastRdbAt=Date.now();
+        D.set(mine,{d:JSON.stringify(env),t:Date.now()}).catch(er).finally(()=>{
+          rdbInFlight=false;
+          if(!closed&&rdbDirty) scheduleRdb(rdbUrgent);
+        });
+      }
+      function closePC(){
+        clearTimeout(retryTm); retryTm=0;
+        p2pRelOpen=false; p2pFastOpen=false; remoteDescSet=false; appliedIce=0; pendingIce=[];
+        sig={gen:0,forPeer:'',desc:null,ice:[]};
+        for(const dc of [dcRel,dcFast]){
+          if(!dc) continue;
+          try{ dc.onopen=dc.onclose=dc.onerror=dc.onmessage=null; dc.close(); }catch(x){}
+        }
+        dcRel=dcFast=null;
+        if(pc){
+          try{ pc.onicecandidate=pc.oniceconnectionstatechange=pc.ondatachannel=null; pc.close(); }catch(x){}
+          pc=null;
+        }
+      }
+      function sendPing(){
+        if(closed) return;
+        const now=Date.now();
+        if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){
+          try{ dcFast.send(JSON.stringify({_pg:now})); }catch(x){}
+        } else if(peerSid){
+          rdbPingId=now; rdbPingSent=now; scheduleRdb(false);
+        }
+      }
+      function setupDC(dc){
+        const isFast=dc.label==='fast';
+        dc.onopen=()=>{
+          if(closed){ try{ dc.close(); }catch(x){} return; }
+          if(isFast) p2pFastOpen=true; else p2pRelOpen=true;
+          iceRetries=0; sendPing();
+          if(p2pRelOpen&&p2pFastOpen) deliver({_p2p:true});
+        };
+        dc.onclose=()=>{ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
+        dc.onerror=()=>{ if(isFast) p2pFastOpen=false; else p2pRelOpen=false; };
+        dc.onmessage=ev=>{
+          if(closed) return;
+          try{
+            const o=JSON.parse(ev.data);
+            if(!o||typeof o!=='object') return;
+            if(o._pg){ try{ if(dc.readyState==='open') dc.send(JSON.stringify({_po:o._pg})); }catch(x){} return; }
+            if(o._po){ const d=Date.now()-o._po; if(d>=0&&d<10000) rtt=rtt?Math.round(rtt*0.6+d*0.4):d; return; }
+            deliver(o);
+          }catch(x){ console.error('PH.rt dc',x); }
+        };
+      }
+      function makePC(gen,targetSid){
+        if(typeof RTCPeerConnection!=='function') return null;
+        closePC();
+        pcGen=gen;
+        sig={gen,forPeer:targetSid,desc:null,ice:[]};
+        const curPc=new RTCPeerConnection(RTC_CFG);
+        pc=curPc;
+        curPc.onicecandidate=ev=>{
+          if(closed||pc!==curPc||!ev.candidate) return;
+          if(sig.ice.length<40){
+            const c=ev.candidate.toJSON?ev.candidate.toJSON():{candidate:ev.candidate.candidate,sdpMid:ev.candidate.sdpMid,sdpMLineIndex:ev.candidate.sdpMLineIndex};
+            sig.ice.push(c);
+            scheduleRdb(true);
+          }
+        };
+        curPc.oniceconnectionstatechange=()=>{
+          if(closed||pc!==curPc) return;
+          const st=curPc.iceConnectionState;
+          if(st==='failed'||st==='closed'){
+            p2pRelOpen=false; p2pFastOpen=false;
+            if(initiator&&iceRetries<3&&peerSid){
+              iceRetries++; clearTimeout(retryTm);
+              retryTm=setTimeout(()=>{ if(!closed&&peerSid&&!(p2pRelOpen&&p2pFastOpen)) startOffer(peerSid); },2200*iceRetries);
+            }
+          } else if(st==='disconnected'){
+            clearTimeout(retryTm);
+            retryTm=setTimeout(()=>{
+              if(!closed&&pc===curPc&&(curPc.iceConnectionState==='disconnected'||curPc.iceConnectionState==='failed')){
+                p2pRelOpen=false; p2pFastOpen=false;
+                if(initiator&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); }
+              }
+            },3500);
+          }
+        };
+        return curPc;
+      }
+      function startOffer(targetSid){
+        const curPc=makePC(pcGen+1,targetSid); if(!curPc) return;
+        try{
+          dcRel=curPc.createDataChannel('rel',{ordered:true}); setupDC(dcRel);
+          dcFast=curPc.createDataChannel('fast',{ordered:false,maxRetransmits:0}); setupDC(dcFast);
+          curPc.createOffer().then(of=>{
+            if(closed||pc!==curPc) return;
+            return curPc.setLocalDescription(of).then(()=>{
+              if(closed||pc!==curPc) return;
+              sig.desc={type:curPc.localDescription.type,sdp:curPc.localDescription.sdp};
+              scheduleRdb(true);
+              clearTimeout(retryTm);
+              retryTm=setTimeout(()=>{ if(!closed&&pc===curPc&&!(p2pRelOpen&&p2pFastOpen)&&iceRetries<3&&peerSid){ iceRetries++; startOffer(peerSid); } },6500);
+            });
+          }).catch(x=>console.warn('PH.rt offer',x));
+        }catch(x){ console.warn('PH.rt init',x); }
+      }
+      function handleOffer(remSig,fromSid){
+        const curPc=makePC(remSig.gen,fromSid); if(!curPc) return;
+        curPc.ondatachannel=ev=>{
+          if(closed||pc!==curPc) return;
+          const dc=ev.channel;
+          if(dc.label==='fast') dcFast=dc; else dcRel=dc;
+          setupDC(dc);
+        };
+        curPc.setRemoteDescription(remSig.desc).then(()=>{
+          if(closed||pc!==curPc) return;
+          remoteDescSet=true;
+          pendingIce.splice(0).forEach(c=>curPc.addIceCandidate(c).catch(()=>{}));
+          return curPc.createAnswer();
+        }).then(ans=>{
+          if(!ans||closed||pc!==curPc) return;
+          return curPc.setLocalDescription(ans).then(()=>{
+            if(closed||pc!==curPc) return;
+            sig.desc={type:curPc.localDescription.type,sdp:curPc.localDescription.sdp};
+            scheduleRdb(true);
+          });
+        }).catch(x=>console.warn('PH.rt answer',x));
+      }
+      let off=D.onValue(theirs,s=>{
+        if(closed) return;
+        try{
+          const v=s.val();
+          if(!v||!v.d){ if(!p2pRelOpen&&!p2pFastOpen) deliver(null); return; }
+          const env=JSON.parse(v.d);
+          if(!env||typeof env!=='object') return;
+          if(env._phrt!==2){ deliver(Object.assign(env,{t:v.t})); return; }
+          if(env.sid&&env.sid!==peerSid){
+            peerSid=env.sid; seenRelSeq=0; seenFastSeq=0; iceRetries=0;
+            closePC();
+            if(initiator) startOffer(peerSid);
+            scheduleRdb(true);
+          }
+          if(env.pg&&env.pg!==rdbPongFor){ rdbPongFor=env.pg; if(!p2pFastOpen) scheduleRdb(false); }
+          if(env.po&&env.po===rdbPingId&&rdbPingSent){
+            const d=Date.now()-rdbPingSent; rdbPingSent=0;
+            if(d>=0&&d<10000) rtt=rtt?Math.round(rtt*0.6+d*0.4):d;
+          }
+          if(env.sig&&env.sig.forPeer===mySid){
+            const rs=env.sig;
+            if(!initiator&&rs.desc&&rs.desc.type==='offer'){
+              if(!pc||pcGen!==rs.gen) handleOffer(rs,env.sid);
+            } else if(initiator&&rs.desc&&rs.desc.type==='answer'&&pc&&pcGen===rs.gen&&!remoteDescSet){
+              const curPc=pc;
+              curPc.setRemoteDescription(rs.desc).then(()=>{
+                if(closed||pc!==curPc) return;
+                remoteDescSet=true;
+                pendingIce.splice(0).forEach(c=>curPc.addIceCandidate(c).catch(()=>{}));
+              }).catch(x=>console.warn('PH.rt setAns',x));
+            }
+            if(pc&&pcGen===rs.gen&&Array.isArray(rs.ice)){
+              for(let i=appliedIce;i<rs.ice.length;i++){
+                if(remoteDescSet) pc.addIceCandidate(rs.ice[i]).catch(()=>{});
+                else pendingIce.push(rs.ice[i]);
+              }
+              appliedIce=rs.ice.length;
+            }
+          }
+          if(Array.isArray(env.mq)){
+            for(let i=0;i<env.mq.length;i++){
+              const item=env.mq[i];
+              if(Array.isArray(item)&&item[0]>seenRelSeq){ seenRelSeq=item[0]; deliver(Object.assign({},item[1],{t:v.t})); }
+            }
+          } else if(env.msg&&env.mSeq>seenRelSeq){ seenRelSeq=env.mSeq; deliver(Object.assign({},env.msg,{t:v.t})); }
+          if(env.fast&&env.fSeq>seenFastSeq&&!p2pFastOpen){ seenFastSeq=env.fSeq; deliver(Object.assign({},env.fast,{t:v.t})); }
+        }catch(x){ console.error('PH.rt onValue',x); }
+      },er);
+      D.onDisconnect(mine).remove().catch(()=>{});
+      const pingIv=setInterval(sendPing,2500);
+      const kaIv=setInterval(()=>{ if(!closed&&p2pRelOpen&&p2pFastOpen) scheduleRdb(false); },6000);
+      const chn={
+        send:o=>{
+          if(closed||!off) return;
+          const isLeave=o&&o.ph==='leave';
+          if(p2pRelOpen&&dcRel&&dcRel.readyState==='open'){
+            try{
+              dcRel.send(JSON.stringify(o));
+              if(!isLeave) return;
+            }catch(x){ p2pRelOpen=false; }
+          }
+          enqueueRel(o); scheduleRdb(true);
+        },
+        sendFast:o=>{
+          if(closed||!off) return;
+          if(p2pFastOpen&&dcFast&&dcFast.readyState==='open'){
+            if(dcFast.bufferedAmount<16384){
+              try{ dcFast.send(JSON.stringify(o)); return; }catch(x){ p2pFastOpen=false; }
+            } else return;
+          }
+          lastFastMsg=o; fastSeq++; scheduleRdb(false);
+        },
+        isP2P:()=>!!(p2pRelOpen&&p2pFastOpen),
+        stats:()=>({mode:(p2pRelOpen&&p2pFastOpen)?'p2p':(peerSid?'relay':'wait'),rtt,p2p:!!(p2pRelOpen&&p2pFastOpen),ice:pc?pc.iceConnectionState:'none'}),
+        close:withLeave=>{
+          if(closed) return;
+          closed=true;
+          PH.rt._o.delete(chn);
+          clearInterval(pingIv); clearInterval(kaIv); clearTimeout(rdbTm); clearTimeout(retryTm);
+          try{ off&&off(); }catch(x){}
+          off=null;
+          if(withLeave){
+            const lv=typeof withLeave==='object'?withLeave:{ph:'leave'};
+            const hadP2P=p2pRelOpen&&dcRel&&dcRel.readyState==='open';
+            if(hadP2P){ try{ dcRel.send(JSON.stringify(lv)); }catch(x){} setTimeout(closePC,140); }
+            else closePC();
+            enqueueRel(lv);
+            D.set(mine,{d:JSON.stringify({_phrt:2,sid:mySid,mq:[[relSeq,lv]]}),t:Date.now()}).catch(()=>{});
+            setTimeout(()=>{ if(PH.rt._gen[key]===myGen) D.remove(mine).catch(()=>{}); },380);
+          } else {
+            closePC();
+            if(PH.rt._gen[key]===myGen) D.remove(mine).catch(()=>{});
+          }
+        }
+      };
+      PH.rt._o.add(chn);
+      scheduleRdb(true);
+      return chn;
+    },
+    _o:new Set(),
+    _gen:{},
+    closeAll:()=>{ Array.from(PH.rt._o).forEach(c=>{ try{ c.close(true); }catch(x){} }); }
+  };
   addEventListener('pagehide',()=>{ try{PH.rt.closeAll()}catch(x){} });
   PH.signOut=async()=>{
     if(!user){ toast('You are not signed in'); return; }
     if(!await ask('Sign out? Your progress stays on this phone.','Sign out','Cancel')) return;
     try{ if(ready) await push(); }catch(e){}
+    try{ PH.rt&&PH.rt.closeAll&&PH.rt.closeAll(); }catch(e){}
     try{ await U.signOut(auth); toast('Signed out'); }catch(e){ toast('Sign-out failed: '+(e.code||e.message)); }
   };
   document.addEventListener('click',e=>{const b=e.target.closest('[data-done]'); if(!b||!user)return; F.deleteDoc(F.doc(db,'ownerMail',b.dataset.done)).then(()=>b.parentElement.remove()).catch(x=>toast('Error: '+x.code));},true);
-  U.onAuthStateChanged(auth,u=>{ user=u; ready=false; if(u) sync(); else btn.textContent='☁️ Sign in'; });
+  U.onAuthStateChanged(auth,u=>{
+    user=u; ready=false;
+    if(!authResolved){ authResolved=true; _resolveAuth&&_resolveAuth(u); }
+    if(u){ try{ localStorage.setItem('ph_email',u.email||u.displayName||''); }catch(e){} sync(); }
+    else { try{ localStorage.removeItem('ph_email'); }catch(e){} btn.textContent='☁️ Sign in'; }
+    try{ PH.refresh&&PH.refresh(); }catch(e){}
+  });
   setInterval(push,30000);
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) push(); });
 
