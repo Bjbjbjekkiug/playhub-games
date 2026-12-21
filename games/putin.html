@@ -5891,8 +5891,8 @@ const nums=()=>{const sv=window.__SVX&&window.__SVX.get()||{};return{c:coins,k:u
 function fullDoc(){const a=new Uint8Array(Math.ceil(N/8));for(let i=0;i<N;i++)if(D[i].state==2)a[i>>3]|=1<<(i&7);let q='';for(let k=0;k<a.length;k+=8192)q+=String.fromCharCode.apply(null,a.subarray(k,k+8192));return{ids:btoa(q),n:nums()}}
 function emit(a){seq++;evq.push([seq].concat(a));if(evq.length>600)evq.shift();dirty=true}
 function pres(){return[+P.x.toFixed(2),+P.y.toFixed(2),+P.z.toFixed(2),+yaw.toFixed(2),hub,loc,pr]}
-function doc(){const d={ph:'co',sid:sid,ps:peer.sid||'',mg:peer.merged?1:0,ak:peer.last,av:me,pp:pres()};if(C.live)d.ev=evq.filter(e=>e[0]>peer.ak);else d.full=C.full;if(C.dr)d.dr=C.dr;return d}
-function send(){if(!ch)return;lastSend=Date.now();dirty=false;try{ch.send(doc())}catch(e){}}
+function doc(){const d={ph:'co',sid:sid,ps:peer.sid||'',mg:peer.merged?1:0,ak:peer.last,av:me,pp:pres()};if(C.live)d.ev=JSON.stringify(evq.filter(e=>e[0]>peer.ak));else d.full=C.full;if(C.dr)d.dr=JSON.stringify(C.dr);return d}
+function send(){if(!ch)return;lastSend=Date.now();dirty=false;try{ch.send(doc())}catch(e){console.error('coop send',e);const x=document.getElementById('co_t');if(x)x.textContent='Send error: '+e.message}}
 function stop(leave){if(!C.on&&!ch)return;C.on=false;C.live=false;clearInterval(tm);clearInterval(wd);if(ch){try{if(leave)ch.send({ph:'leave',sid:sid})}catch(e){}try{ch.close()}catch(e){}ch=null}if(av){try{S.remove(av)}catch(e){}av=null}hideOv();C.vm=null;C.dr=null}
 function gone_(){if(gone)return;gone=true;stop(false);showOv(T('🚪 החבר יצא – חוזרים ל-Play Hub','🚪 Your friend left – back to Play Hub'));setTimeout(()=>{try{parent.postMessage({hub:'exit'},'*')}catch(e){}},1400)}
 window.__coopStop=()=>stop(true);
@@ -5914,7 +5914,7 @@ function applyEv(e){const k=e[1],sv=window.__SVX&&window.__SVX.get();
  else if(k==='c'){coins+=+e[2]||0;lastC+=+e[2]||0}
  else if(k==='u'){const n=e[2],d=+e[3]||0;if(n==='carry'){up.carry=Math.max(1,Math.min(30,up.carry+d));lastU.carry=up.carry}else if(n==='sp'){up.sp=Math.max(0,Math.min(10,up.sp+d));lastU.sp=up.sp}}
  else if(k==='v'&&sv){const n=e[2],d=+e[3]||0;if(n in lastV){sv[n]=(+sv[n]||0)+d;lastV[n]+=d}}}
-function onMsg(m){if(gone)return;if(!m){if(C.live)gone_();return}
+function onMsg(m){if(gone)return;if(m){m=Object.assign({},m);try{if(typeof m.ev==='string')m.ev=JSON.parse(m.ev);if(typeof m.dr==='string')m.dr=JSON.parse(m.dr)}catch(e){return}}if(!m){if(C.live)gone_();return}
  if(m.ph==='leave'){if(C.live&&m.sid===peer.sid)gone_();return}
  if(m.ph!=='co')return;
  if(m.sid!==peer.sid){peer={sid:m.sid,last:0,ak:0,merged:false,mg:false,pp:null,ppT:0,av:null,dr:null};if(!C.live){send()}}
@@ -5966,7 +5966,7 @@ function boot(){if(C.on)return;const X=SLX(),s=X&&X.get();if(!s||s.mode!=='multi
  ch=rt.open(uid,onMsg,e=>{if(C.live)return;showOv(e==='permission-denied'?T('השרת עוד לא מאשר משחק משותף (צריך להוסיף את כלל "rooms" ב-Firebase).','The server does not allow playing together yet (the "rooms" rule must be added in Firebase).'):T('שגיאת חיבור: ','Connection error: ')+e)});
  if(!ch){showOv(T('לא ניתן להתחבר.','Could not connect.'));return}
  send();
- tm=setInterval(()=>{if(!ch)return;const n=Date.now();if(!C.live){if(n-lastSend>1500)send();return}if(n-pollT>240){pollT=n;poll()}if(dirty&&n-lastSend>230)send();else if(n-lastSend>1000)send()},120);
+ tm=setInterval(()=>{if(!ch)return;const n=Date.now();if(!C.live&&ov){let x=document.getElementById('co_d');if(!x){x=document.createElement('div');x.id='co_d';x.style.cssText='font:400 13px monospace;direction:ltr;opacity:.8';ov.appendChild(x)}x.textContent='me '+rt.uid().slice(0,6)+' | friend '+uid.slice(0,6)+' | friend data: '+(peer.sid?'yes':'no')}if(!C.live){if(n-lastSend>1500)send();return}if(n-pollT>240){pollT=n;poll()}if(dirty&&n-lastSend>230)send();else if(n-lastSend>1000)send()},120);
  wd=setInterval(()=>{if(C.live&&peer&&Date.now()-peer.rx>15000)gone_()},2000)}
 window.__coopBoot=boot;
 try{const m=document.getElementById('mm');if(m&&getComputedStyle(m).display==='none')setTimeout(boot,0)}catch(e){}
