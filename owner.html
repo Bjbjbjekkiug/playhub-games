@@ -297,6 +297,7 @@ async function checkFeed(silent){
       if(!g){ S.games.push({id:f.id,name:String(f.name||'Game').slice(0,30),emoji:Array.from(String(f.emoji||'🎮')).slice(0,2).join(''),color:/^#[0-9a-f]{6}$/i.test(f.color)?f.color:'#3b6cff',type:'file',launches:0,playSec:0,last:0,best:null,added:Date.now(),remote:{file:f.file,v:v,size:+f.size||0,have:0}}); added++; }
       else if(g.remote){ g.remote.file=f.file; g.remote.v=v; g.remote.size=+f.size||0; var u=fileSet.has(g.id)&&v>(g.remote.have||0); if(u&&!g.update) upd++; g.update=u; }
     });
+    list.forEach(function(f){ var pg=f&&gameById(f.id); if(pg&&(!isOwner()||f.photo)) pg.photo=OKPHOTO.test(f.photo||'')?f.photo:''; });
     var gone=0;
     if(!isOwner()&&Array.isArray(o.games)){
       var inFeed={}; list.forEach(function(f){ if(f&&typeof f.id==='string') inFeed[f.id]=1; });
@@ -356,7 +357,7 @@ async function shareGame(id){
     var gj=await ghGet('games.json'), data={v:1,games:[]};
     if(gj&&gj.content){ try{ data=JSON.parse(decodeURIComponent(escape(atob(gj.content.replace(/\n/g,''))))); if(!Array.isArray(data.games)) data.games=[]; }catch(e){ data={v:1,games:[]}; } }
     var prev=null; data.games.forEach(function(x){ if(x.id===id) prev=x; });
-    var ent={id:id,name:g.name,emoji:g.emoji,color:g.color,file:'games/'+id+'.html',v:(prev?(+prev.v||1)+1:1),size:buf.byteLength,reward:g.reward};
+    var ent={id:id,name:g.name,emoji:g.emoji,color:g.color,file:'games/'+id+'.html',v:(prev?(+prev.v||1)+1:1),size:buf.byteLength,reward:g.reward,photo:g.photo};
     data.games=data.games.filter(function(x){ return x.id!==id; }); data.games.push(ent);
     await ghPut('games.json',btoa(unescape(encodeURIComponent(JSON.stringify(data,null,1)))),'Update feed');
     g.soon=false; if(g.remote){ g.remote.v=ent.v; g.remote.have=ent.v; g.update=false; } save(); render(); toast('✅ '+g.name+' shared with friends');
@@ -1276,7 +1277,7 @@ async function publishSoon(g){
     var gj=await ghGet('games.json'), data={v:1,games:[]};
     if(gj&&gj.content) data=JSON.parse(unb64(gj.content.replace(/\n/g,'')));
     data.games=(data.games||[]).filter(function(x){ return x.id!==g.id; });
-    data.games.push({id:g.id,name:g.name,emoji:g.emoji,color:g.color,soon:true,reward:g.reward,date:g.date||''});
+    data.games.push({id:g.id,name:g.name,emoji:g.emoji,color:g.color,soon:true,reward:g.reward,date:g.date||'',photo:g.photo});
     await ghPut('games.json',b64(JSON.stringify(data,null,1)),'Coming soon');
     g.soon=true; save(); render(); toast('Coming soon is now visible to friends'); return true;
   }catch(e){ toast('Could not publish: '+e.message); return false; }
@@ -1323,9 +1324,98 @@ evaluate();
 render();
 if(!S.onboarded) gate(); else { hubName(); save(); }
 window.PH={get S(){return S;},KEY:KEY,toast:toast,restore:restoreAccount,newUser:function(){ gate('new'); },code:myCode,owner:true,friends:function(list){ list.forEach(function(x){ saveFriend(x[0],x[1]); }); var ids=list.map(function(x){return x[1];}); S.friends=S.friends.filter(function(f){ return !f.fu||ids.indexOf(f.fu)>-1; }); save(); if(!cur) render(); }};
+/* ---------- file updates: compare the saved file with the one on GitHub ---------- */
+var repoSha={}, stale={}, shaAt=0;
+async function gitSha(buf){ var h=new TextEncoder().encode('blob '+buf.byteLength+'\0'), a=new Uint8Array(h.length+buf.byteLength); a.set(h); a.set(new Uint8Array(buf),h.length);
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',a))).map(function(x){ return x.toString(16).padStart(2,'0'); }).join(''); }
+function bundledOf(id){ return BUNDLED.find(function(b){ return b.id===id; }); }
+function gamePath(g){ var b=bundledOf(g.id); return (g.remote&&g.remote.file)||(b?b.url:'games/'+g.id+'.html'); }
+async function savedFile(g){ var keys=bundledOf(g.id)?['o:'+g.id,'b:'+g.id]:[g.id];
+  for(var i=0;i<keys.length;i++){ try{ var r=await DB.get(keys[i]); if(r) return await new Blob([r]).arrayBuffer(); }catch(e){} } return null; }
+async function markStale(){ var next={}, n=0;
+  for(var i=0;i<S.games.length;i++){ var g=S.games[i], want=repoSha[gamePath(g)]; if(!want||g.type!=='file'||g.soon) continue;
+    var buf=await savedFile(g); if(buf&&(await gitSha(buf))!==want){ next[g.id]=want; if(!stale[g.id]) n++; } }
+  stale=next; render(); if(n) toast(n+' update'+(n===1?'':'s')+' ready'); }
+async function checkFiles(force){
+  if(!force&&Date.now()-shaAt<120000) return; shaAt=Date.now();
+  try{ var h={'Accept':'application/vnd.github+json'}; if(ownerToken()) h.Authorization='Bearer '+ownerToken();
+    var r=await fetch('https://api.github.com/repos/'+feedRepo()+'/contents/games?t='+Date.now(),{headers:h,cache:'no-store'}); if(!r.ok) return;
+    (await r.json()).forEach(function(f){ repoSha[f.path]=f.sha; }); await markStale();
+  }catch(e){} }
+async function applyUpdate(id){
+  var g=gameById(id), want=stale[id]; if(!g||!want) return; var path=gamePath(g), buf=null;
+  toast('Updating '+g.name+'…');
+  var tries=[['https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+path+'?t='+Date.now(),{}],['https://api.github.com/repos/'+feedRepo()+'/contents/'+path,{'Accept':'application/vnd.github.raw+json'}]];
+  for(var i=0;i<tries.length&&!buf;i++){ try{ var r=await fetch(tries[i][0],{headers:tries[i][1],cache:'no-store'}); if(r.ok){ var b=await r.arrayBuffer(); if((await gitSha(b))===want) buf=b; } }catch(e){} }
+  if(!buf){ toast('Update failed. Try again in a few minutes'); return; }
+  var key=bundledOf(id)?'b:'+id:id;
+  try{ await DB.put(key,new Blob([buf],{type:'text/html'})); if(key!==id) await DB.del('o:'+id); }catch(e){ toast('Could not store the file'); return; }
+  fileSet.add(key); if(key===id){ g.size=buf.byteLength; if(g.remote){ g.remote.have=g.remote.v; g.update=false; } }
+  delete stale[id]; save(); render(); toast('✅ '+g.name+' is updated'); }
+var plainCard=card;
+card=function(g){ var h=plainCard(g).replace(/<button class="btn ghost sq" data-act="dl"[^>]*aria-label="Update">⬆<\/button>/,'');
+  return stale[g.id]?h.replace('<button class="btn ghost sq" data-act="edit"','<button class="btn play blue" data-up="'+esc(g.id)+'">⬆ Update</button><button class="btn ghost sq" data-act="edit"'):h; };
+window.addEventListener('click',function(e){ var t=e.target.closest&&e.target.closest('[data-up]'); if(!t) return; e.preventDefault(); e.stopPropagation(); applyUpdate(t.dataset.up); },true);
+/* built-in games play the saved copy, so a new version waits for the Update button */
+playBundled=async function(g,b){
+  if(loading||cur) return; loading=true;
+  try{ var buf=await savedFile(g);
+    if(!buf){ toast('Loading '+g.name+'…'); var t=await fetchGame('https://raw.githubusercontent.com/'+feedRepo()+'/HEAD/'+gamePath(g))||await fetchGame(b.url);
+      if(!t){ toast('Could not load '+g.name+'. Check your connection'); return; }
+      buf=await new Blob([t]).arrayBuffer(); try{ await DB.put('b:'+g.id,new Blob([buf],{type:'text/html'})); }catch(e){} }
+    startGame(g,URL.createObjectURL(new Blob([buf],{type:'text/html'})),true);
+  } finally { loading=false; } };
+/* owner picks a new file for a published game: send it to GitHub, then everyone (owner too) gets Update */
+window.addEventListener('change',async function(e){ var t=e.target;
+  if(!t||(t.id!=='bfile'&&t.id!=='gfile')||!isOwner()||!draft||!draft.id||!t.files||!t.files[0]) return;
+  var g=gameById(draft.id); if(!g) return; var path=gamePath(g); if(!repoSha[path]&&!g.remote&&!bundledOf(g.id)) return;
+  e.stopImmediatePropagation(); var f=t.files[0];
+  try{ var buf=await f.arrayBuffer(); if(new TextDecoder().decode(buf).indexOf('<')<0){ toast('That is not an HTML file'); return; }
+    toast('Publishing '+g.name+'…'); await ghPut(path,bufB64(buf),'Update '+g.name);
+    repoSha[path]=await gitSha(buf); closeSheet(); await markStale(); toast('Published. Press Update to get it');
+  }catch(x){ toast('Could not publish: '+x.message); } },true);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) checkFiles(); });
+/* ---------- add game: photo icon, coming soon in the same screen, announcement ---------- */
+var OKPHOTO=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+async function smallPhoto(file){ var u=URL.createObjectURL(file);
+  try{ var im=new Image(); await new Promise(function(ok,no){ im.onload=ok; im.onerror=no; im.src=u; });
+    var c=document.createElement('canvas'), m=Math.min(im.width,im.height); c.width=c.height=128;
+    c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,128,128); return c.toDataURL('image/jpeg',0.8);
+  } finally { URL.revokeObjectURL(u); } }
+var photoCard=card;
+card=function(g){ var h=photoCard(g); return OKPHOTO.test(g.photo||'')?h.replace(/(<div class="cover" aria-hidden="true">)[\s\S]*?(<\/div>)/,'$1<img src="'+g.photo+'" alt="" style="width:64px;height:64px;border-radius:14px">$2'):h; };
+var plainSheet=gameSheet;
+gameSheet=function(id){
+  plainSheet(id); if(!draft||!$('#gname')||!canStyleGames()) return;
+  var emo=$('#gemoji').closest('.field'), d=draft; d.photo=id&&gameById(id)?gameById(id).photo||'':'';
+  emo.insertAdjacentHTML('beforeend','<label class="btn ghost" style="display:inline-block;margin-top:8px">🖼 Photo icon<input type="file" id="gphoto" accept="image/*" hidden></label> <button type="button" class="btn ghost" id="gnophoto">Use emoji</button><p class="note" id="pnote">'+(d.photo?'Photo selected':'')+'</p>');
+  $('#gphoto').onchange=async function(){ try{ d.photo=await smallPhoto(this.files[0]); $('#pnote').textContent='Photo selected'; }catch(e){ toast('Could not read that photo'); } };
+  $('#gnophoto').onclick=function(){ d.photo=''; $('#pnote').textContent=''; };
+  if(!id&&isOwner()){ var rows=document.querySelectorAll('#sheetHost .row');
+    rows[rows.length-1].insertAdjacentHTML('beforebegin','<div class="field"><label><input type="checkbox" id="gsoon"> Coming soon (announce it first)</label><div id="soonbox" hidden><label>Pre-register reward</label><input type="text" id="grew" maxlength="30" placeholder="Golden hat"><label>Release date (optional)</label><input type="date" id="gdate"></div></div>');
+    $('#gsoon').onchange=function(){ $('#soonbox').hidden=!this.checked; }; }
+};
+var plainSave=saveGame;
+saveGame=async function(){
+  var d=draft, soon=$('#gsoon')&&$('#gsoon').checked, name=$('#gname').value.trim().slice(0,30);
+  if(!name){ toast('Give your game a name'); return; }
+  if(!soon){ var before=S.games.length; var old=d.id&&gameById(d.id); if(old&&d.photo!==undefined) old.photo=d.photo;
+    var pending=plainSave(); if(!d.id&&S.games.length>before){ S.games[S.games.length-1].photo=d.photo||''; } await pending; save(); render(); return; }
+  if(!feedRepo()||!isOwner()){ toast('Set the feed and owner key first (Me tab)'); return; }
+  var g={id:uid(),name:name,emoji:Array.from($('#gemoji').value.trim()||'🎮').slice(0,2).join(''),color:d.color,photo:d.photo||'',type:'file',launches:0,playSec:0,last:0,best:null,added:Date.now(),reward:$('#grew').value.trim()||'Limited gift',date:$('#gdate').value};
+  if(d.file){ try{ await DB.put(g.id,d.file); fileSet.add(g.id); g.size=d.file.size; }catch(e){ toast('Could not store that file'); } }
+  S.games.push(g); closeSheet(); if(!(await publishSoon(g))){ g.soon=true; save(); render(); }
+};
+function announce(){
+  if(isOwner()||cur||$('#sheetHost').firstChild||document.getElementById('gate')) return;
+  var seen={}; try{ seen=JSON.parse(localStorage.getItem('ph_ann'))||{}; }catch(e){}
+  var g=S.games.find(function(x){ return x.soon&&!x.prereg&&!seen[x.id]; }); if(!g) return;
+  seen[g.id]=1; try{ localStorage.setItem('ph_ann',JSON.stringify(seen)); }catch(e){}
+  openSheet('<h2>📢 Coming soon: '+esc(g.name)+'</h2>'+(OKPHOTO.test(g.photo||'')?'<img src="'+g.photo+'" alt="" style="width:96px;border-radius:16px">':'<div style="font-size:4rem">'+esc(g.emoji)+'</div>')+'<p class="note">Pre-register before release to get: 🎁 '+esc(g.reward||'')+(g.date?' · '+esc(g.date):'')+'</p><div class="row"><button class="btn blue" data-x="prereg" data-id="'+esc(g.id)+'" data-act="close">Pre-register</button><button class="btn ghost" data-act="close">Later</button></div>');
+}
 DB.open().then(function(){ return DB.keys(); }).then(function(keys){
   fileSet=new Set(keys||[]); return seedBundled();
-}).then(function(){ render(); if(feedRepo()) checkFeed(true); }).catch(function(){ render(); });
+}).then(function(){ render(); if(feedRepo()) return checkFeed(true).then(function(){ return checkFiles(true).then(announce); }); }).catch(function(){ render(); });
 })();
 </script>
 <script type="module">
@@ -1355,8 +1445,9 @@ PH.signIn=stub;
 function start(){ if(!booting) booting=boot().catch(e=>{ booting=null; throw e; }); return booting; }
 async function boot(){
 try{
-  const [A,U,F]=await Promise.all(['app','auth','firestore'].map(n=>import(V+'firebase-'+n+'.js')));
+  const [A,U,F,D]=await Promise.all(['app','auth','firestore','database'].map(n=>import(V+'firebase-'+n+'.js')));
   const app=A.initializeApp({apiKey:"AIzaSyAXbHvTg4AWtz4j3PSCvW1Cwg3eZ_D7iJ8",authDomain:"playhub-f70cf.firebaseapp.com",projectId:"playhub-f70cf",storageBucket:"playhub-f70cf.firebasestorage.app",messagingSenderId:"612003068183",appId:"1:612003068183:web:a81d70203ed29de0bbdf52"});
+  const rdb=D.getDatabase(app,'https://playhub-f70cf-default-rtdb.firebaseio.com');
   const auth=U.getAuth(app), db=F.getFirestore(app);
   let user=null, ready=false, busy=false, last='';
   const ref=()=>F.doc(db,'saves',user.uid);
@@ -1399,7 +1490,7 @@ try{
   };
   PH.signIn=()=>btn.onclick();
   /* live link for two-player games: one small doc per player under rooms/<uidA_uidB>/p/<uid> */
-  PH.rt={ok:()=>!!user,uid:()=>user?user.uid:'',open:(fid,onMsg,onErr)=>{ if(!user||!fid) return null; const a=user.uid,key=[a,fid].sort().join('_'),mine=F.doc(db,'rooms',key,'p',a),theirs=F.doc(db,'rooms',key,'p',fid),er=e=>{try{onErr&&onErr(e.code||e.message)}catch(x){}}; let off=F.onSnapshot(theirs,s=>{try{onMsg(s.exists()?s.data():null)}catch(x){}},er); const chn={send:o=>{if(!off)return; F.setDoc(mine,Object.assign({},o,{t:Date.now()})).catch(er)},close:()=>{PH.rt._o.delete(chn); try{off&&off()}catch(x){} off=null; try{F.deleteDoc(mine).catch(()=>{})}catch(x){}}}; PH.rt._o.add(chn); return chn; },_o:new Set(),closeAll:()=>{ Array.from(PH.rt._o).forEach(c=>{ try{c.send({ph:'leave'})}catch(x){} try{c.close()}catch(x){} }); }};
+  PH.rt={fast:true,ok:()=>!!user,uid:()=>user?user.uid:'',open:(fid,onMsg,onErr)=>{ if(!user||!fid) return null; const a=user.uid,key=[a,fid].sort().join('_'),mine=D.ref(rdb,'rooms/'+key+'/'+a),theirs=D.ref(rdb,'rooms/'+key+'/'+fid),er=e=>{try{onErr&&onErr(String(e.code||e.message).toLowerCase().replace('_','-'))}catch(x){}}; let off=D.onValue(theirs,s=>{try{const v=s.val();onMsg(v&&v.d?Object.assign(JSON.parse(v.d),{t:v.t}):null)}catch(x){}},er); D.onDisconnect(mine).remove().catch(()=>{}); const chn={send:o=>{if(!off)return; D.set(mine,{d:JSON.stringify(o),t:Date.now()}).catch(er)},close:()=>{PH.rt._o.delete(chn); try{off&&off()}catch(x){} off=null; D.remove(mine).catch(()=>{})}}; PH.rt._o.add(chn); return chn; },_o:new Set(),closeAll:()=>{ Array.from(PH.rt._o).forEach(c=>{ try{c.send({ph:'leave'})}catch(x){} try{c.close()}catch(x){} }); }};
   addEventListener('pagehide',()=>{ try{PH.rt.closeAll()}catch(x){} });
   PH.signOut=async()=>{
     if(!user){ toast('You are not signed in'); return; }
