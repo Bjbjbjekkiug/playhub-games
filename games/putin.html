@@ -5791,6 +5791,34 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
     shelf.style.display='none'; doors.style.display='none'; note.style.display='none'; sl.hidden=false; sl.textContent='';
     const h=el('div','sh'); const bk=el('button','bk',T('↩ חזרה','↩ Back')); bk.onclick=()=>{askDel=null;showMain()};
     h.appendChild(bk); h.appendChild(el('b','',mode==='single'?T('שחקן יחיד · בחרו שמירה','Singleplayer · pick a save'):T('רב משתתפים · בחרו שמירה','Multiplayer · pick a save'))); sl.appendChild(h);
+    if(mode==='multi'){
+      const freeId=MULTI.find(k=>!slots[k]);
+      const qBar=el('div','grid'); sl.appendChild(qBar);
+      const qNew=el('button','card'); qNew.type='button';
+      const qnb=el('div','bd'); qnb.appendChild(el('span','',T('✨ צרו קוד חדר חדש','✨ Create Room Code')));
+      qnb.appendChild(el('small','',freeId?T('עובד עם או בלי Google — קבלו קוד ושלחו לחבר','Works with or without Google — get a short code'):T('מחקו שמירה אחת למטה כדי ליצור חדר חדש','Delete a save below to create a new room')));
+      qNew.appendChild(qnb); if(!freeId) qNew.disabled=true;
+      qNew.onclick=()=>{ if(!freeId) return; const code=genCode(); window.__coopAsk(g=>{ slots[freeId]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔑'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(freeId); },()=>{}); };
+      qBar.appendChild(qNew);
+
+      const qJoin=el('div','card'); qJoin.style.padding='10px 12px';
+      const qjT=el('div','',T('🔑 הצטרפות עם קוד חדר','🔑 Join with Room Code')); qjT.style.cssText='font-weight:800;margin-bottom:6px';
+      const qjR=el('div',''); qjR.style.cssText='display:flex;gap:6px';
+      const qjIn=document.createElement('input'); qjIn.type='text'; qjIn.maxLength=12; qjIn.placeholder='K7P4M2'; qjIn.autocomplete='off'; qjIn.autocapitalize='characters';
+      qjIn.style.cssText='flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--cardb);background:rgba(0,0,0,.28);color:var(--ink);font:800 16px monospace;text-transform:uppercase;letter-spacing:2px;text-align:center';
+      const qjGo=el('button','bk',T('הצטרף','Join')); qjGo.type='button'; qjGo.style.cssText='padding:8px 14px;background:var(--gold);color:#14202e;border:0;border-radius:10px;font-weight:800';
+      const doQuickJoin=()=>{
+        const code=String(qjIn.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
+        if(code.length<3){ qjIn.focus(); return; }
+        const existing=MULTI.find(k=>slots[k]&&slots[k].friend&&(slots[k].friend.room===code||slots[k].friend.k==='room:'+code));
+        if(existing){ activate(existing); return; }
+        if(!freeId){ qjIn.blur(); return; }
+        window.__coopAsk(g=>{ slots[freeId]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔑'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(freeId); },()=>{});
+      };
+      qjGo.onclick=doQuickJoin; qjIn.onkeydown=e=>{ if(e.key==='Enter') doQuickJoin(); };
+      qjR.appendChild(qjIn); qjR.appendChild(qjGo); qJoin.appendChild(qjT); qJoin.appendChild(qjR);
+      qBar.appendChild(qJoin);
+    }
     const grid=el('div','grid'); sl.appendChild(grid);
     ids.forEach((id,ix)=>{
       const s=slots[id], n=ix+1, c=el('button','card'); c.type='button';
@@ -5826,7 +5854,24 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
   function pickFriend(id){
     sl.textContent='';
     const h=el('div','sh'); const bk=el('button','bk',T('↩ חזרה','↩ Back')); bk.onclick=()=>render('multi');
-    h.appendChild(bk); h.appendChild(el('b','',T('רב משתתפים · בלי התחברות','Multiplayer · no sign-in needed'))); sl.appendChild(h);
+    h.appendChild(bk); h.appendChild(el('b','',T('רב משתתפים · בחרו חבר או קוד חדר','Multiplayer · pick a friend or Room Code'))); sl.appendChild(h);
+
+    /* Play Hub friends FIRST when available (1 tap, no Room Code needed — works with Google OR offline friend codes!) */
+    const fl=friendsList();
+    if(fl.length){
+      const fh=el('div','note',T('חברים מ-Play Hub (לחיצה אחת — בלי קוד!):','Play Hub friends (1 tap — no Room Code needed!):')); sl.appendChild(fh);
+      const used={}; MULTI.forEach(k=>{ if(slots[k]&&slots[k].friend) used[slots[k].friend.k]=k; });
+      const grid=el('div','grid'); sl.appendChild(grid);
+      fl.forEach(f=>{
+        const k=fkey(f), c=el('button','card'); c.type='button';
+        const bd=el('div','bd'); bd.appendChild(el('span','',(f.avatar||'🙂')+' '+(f.name||'')));
+        if(used[k]){ c.disabled=true; bd.appendChild(el('small','',T('כבר יש שמירה פתוחה עם החבר הזה','An open save with this friend already exists'))); }
+        c.appendChild(bd);
+        c.onclick=()=>{ if(used[k]) return; window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k,id:f.id||'',uid:f.uid||'',name:f.name||'',avatar:f.avatar||'🙂'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{}); };
+        grid.appendChild(c);
+      });
+      const rch=el('div','note',T('או שחקו עם קוד חדר (בלי חברים ובלי Google):','Or play with a Room Code (no friends or Google needed):')); rch.style.marginTop='4px'; sl.appendChild(rch);
+    }
 
     /* Room Code: Create or Join immediately with ZERO sign-in */
     const rcBox=el('div','grid'); sl.appendChild(rcBox);
@@ -5837,7 +5882,7 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
     cNew.appendChild(bNew);
     cNew.onclick=()=>{
       const code=genCode();
-      window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔗'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{});
+      window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔑'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{});
     };
     rcBox.appendChild(cNew);
 
@@ -5850,28 +5895,12 @@ addEventListener("orientationchange",()=>[100,400,900].forEach(ms=>setTimeout(fi
     const doJoin=()=>{
       const code=String(jIn.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
       if(code.length<3){ jIn.focus(); return; }
-      window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔗'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{});
+      window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k:'room:'+code,room:code,name:T('חדר ','Room ')+code,avatar:'🔑'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{});
     };
     jGo.onclick=doJoin; jIn.onkeydown=e=>{ if(e.key==='Enter') doJoin(); };
     jRow.appendChild(jIn); jRow.appendChild(jGo);
     cJoin.appendChild(jTitle); cJoin.appendChild(jRow);
     rcBox.appendChild(cJoin);
-
-    /* Play Hub friends (also works without Google sign-in!) */
-    const fl=friendsList();
-    if(fl.length){
-      const fh=el('div','note',T('או בחרו חבר מ-Play Hub:','Or pick a Play Hub friend:')); fh.style.marginTop='4px'; sl.appendChild(fh);
-      const used={}; MULTI.forEach(k=>{ if(slots[k]&&slots[k].friend) used[slots[k].friend.k]=k; });
-      const grid=el('div','grid'); sl.appendChild(grid);
-      fl.forEach(f=>{
-        const k=fkey(f), c=el('button','card'); c.type='button';
-        const bd=el('div','bd'); bd.appendChild(el('span','',(f.avatar||'🙂')+' '+(f.name||'')));
-        if(used[k]){ c.disabled=true; bd.appendChild(el('small','',T('כבר יש שמירה פתוחה עם החבר הזה','An open save with this friend already exists'))); }
-        c.appendChild(bd);
-        c.onclick=()=>{ if(used[k]) return; window.__coopAsk(g=>{ slots[id]={mode:'multi',t:Date.now(),d:{},friend:{k,id:f.id||'',uid:f.uid||'',name:f.name||'',avatar:f.avatar||'🙂'},me:{g:g,seed:(Math.random()*4294967296)>>>0}}; wr(); activate(id); },()=>{}); };
-        grid.appendChild(c);
-      });
-    }
   }
 
   window.__ppSlots={get:()=>cur&&slots[cur]?Object.assign({id:cur},slots[cur]):null,set:(k,v)=>{if(cur&&slots[cur]){slots[cur][k]=v;wr()}}};
@@ -6524,35 +6553,46 @@ function directOpenRoom(roomKey,onMsg){
  const mPub=(tp,tx)=>mPkt(0x30,mCat([mStr(tp),TE.encode(tx)]));
  const safeKey=String(roomKey||'').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80);if(!safeKey)return null;
  const topic='playhub_pp_v3_9x7k/'+safeKey,mySid=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
- let closed=false,peerSid='',wsSeq=0,seenSeq=0,socks=[],pc=null,dcRel=null,dcFast=null,p2pRel=false,p2pFast=false,pcGen=0,remSet=false,pendIce=[],iceRet=0,rtt=0,retryTm=0,lastFastAt=0,wPg=0,wPgAt=0;
+ let closed=false,peerSid='',wsSeq=0,seenMax=0,seenSet=new Set(),socks=[],pc=null,dcRel=null,dcFast=null,p2pRel=false,p2pFast=false,pcGen=0,remSet=false,pendIce=[],iceRet=0,rtt=0,retryTm=0,lastFastAt=0,wPg=0,wPgAt=0;
  const deliver=o=>{try{onMsg&&onMsg(o)}catch(x){console.error('coop msg',x)}};
  const pub=(k,d,to)=>{if(closed)return;const env={_s:mySid,_q:++wsSeq,_k:k};if(d!==undefined)env.d=d;if(to)env.to=to;const pkt=mPub(topic,JSON.stringify(env));socks.forEach(s=>{if(s.ready&&s.ws.readyState===1)try{s.ws.send(pkt)}catch(x){}})};
  const closePC=()=>{clearTimeout(retryTm);retryTm=0;p2pRel=p2pFast=remSet=false;pendIce=[];for(const dc of[dcRel,dcFast])if(dc)try{dc.onopen=dc.onclose=dc.onerror=dc.onmessage=null;dc.close()}catch(x){}dcRel=dcFast=null;if(pc){try{pc.onicecandidate=pc.oniceconnectionstatechange=pc.ondatachannel=null;pc.close()}catch(x){}pc=null}};
  const sendPing=()=>{if(closed)return;const n=Date.now();if(p2pFast&&dcFast&&dcFast.readyState==='open')try{dcFast.send(JSON.stringify({_pg:n}))}catch(x){}else if(peerSid){wPg=n;wPgAt=n;pub('pg',n,peerSid)}};
  const setupDC=dc=>{const f=dc.label==='fast';dc.onopen=()=>{if(closed){try{dc.close()}catch(x){}return}if(f)p2pFast=true;else p2pRel=true;iceRet=0;sendPing();if(p2pRel&&p2pFast)deliver({_p2p:true})};dc.onclose=dc.onerror=()=>{if(f)p2pFast=false;else p2pRel=false};dc.onmessage=ev=>{if(closed)return;try{const o=JSON.parse(ev.data);if(!o||typeof o!=='object')return;if(o._pg){try{if(dc.readyState==='open')dc.send(JSON.stringify({_po:o._pg}))}catch(x){}return}if(o._po){const d=Date.now()-o._po;if(d>=0&&d<10000)rtt=rtt?Math.round(rtt*.6+d*.4):d;return}deliver(o)}catch(x){}}};
  const makePC=(gen,tSid)=>{if(typeof RTCPeerConnection!=='function')return null;closePC();pcGen=gen;const c=new RTCPeerConnection(RTC_CFG);pc=c;c.onicecandidate=ev=>{if(closed||pc!==c||!ev.candidate)return;const x=ev.candidate.toJSON?ev.candidate.toJSON():{candidate:ev.candidate.candidate,sdpMid:ev.candidate.sdpMid,sdpMLineIndex:ev.candidate.sdpMLineIndex};pub('ice',{g:gen,c:x},tSid)};c.oniceconnectionstatechange=()=>{if(closed||pc!==c)return;const st=c.iceConnectionState,init=mySid<peerSid;if(st==='failed'||st==='closed'){p2pRel=p2pFast=false;if(init&&iceRet<3&&peerSid){iceRet++;clearTimeout(retryTm);retryTm=setTimeout(()=>{if(!closed&&peerSid&&!(p2pRel&&p2pFast))startOffer(peerSid)},2000*iceRet)}}else if(st==='disconnected'){clearTimeout(retryTm);retryTm=setTimeout(()=>{if(!closed&&pc===c&&(c.iceConnectionState==='disconnected'||c.iceConnectionState==='failed')){p2pRel=p2pFast=false;if(init&&iceRet<3&&peerSid){iceRet++;startOffer(peerSid)}}},3500)}};return c};
- const startOffer=tSid=>{const c=makePC(pcGen+1,tSid);if(!c)return;try{dcRel=c.createDataChannel('rel',{ordered:true});setupDC(dcRel);dcFast=c.createDataChannel('fast',{ordered:false,maxRetransmits:0});setupDC(dcFast);c.createOffer().then(of=>closed||pc!==c?null:c.setLocalDescription(of).then(()=>{if(closed||pc!==c)return;pub('sig',{g:pcGen,desc:{type:c.localDescription.type,sdp:c.localDescription.sdp}},tSid);clearTimeout(retryTm);retryTm=setTimeout(()=>{if(!closed&&pc===c&&!(p2pRel&&p2pFast)&&iceRet<3&&peerSid){iceRet++;startOffer(peerSid)}},6500)})).catch(()=>{})}catch(x){}};
+ const startOffer=tSid=>{const c=makePC(pcGen+1,tSid);if(!c)return;try{dcRel=c.createDataChannel('rel',{ordered:true});setupDC(dcRel);dcFast=c.createDataChannel('fast',{ordered:false,maxRetransmits:0});setupDC(dcFast);c.createOffer().then(of=>closed||pc!==c?null:c.setLocalDescription(of).then(()=>{if(closed||pc!==c)return;pub('sig',{g:pcGen,desc:{type:c.localDescription.type,sdp:c.localDescription.sdp}},tSid);clearTimeout(retryTm);retryTm=setTimeout(()=>{if(!closed&&pc===c&&!(p2pRel&&p2pFast)&&c.iceConnectionState!=='connected'&&c.iceConnectionState!=='completed'&&iceRet<3&&peerSid){iceRet++;startOffer(peerSid)}},9500)})).catch(()=>{})}catch(x){}};
  const handleOffer=(d,fSid)=>{const c=makePC(d.g,fSid);if(!c)return;c.ondatachannel=ev=>{if(closed||pc!==c)return;const dc=ev.channel;if(dc.label==='fast')dcFast=dc;else dcRel=dc;setupDC(dc)};c.setRemoteDescription(d.desc).then(()=>{if(closed||pc!==c)return;remSet=true;pendIce.splice(0).forEach(x=>c.addIceCandidate(x).catch(()=>{}));return c.createAnswer()}).then(ans=>!ans||closed||pc!==c?null:c.setLocalDescription(ans).then(()=>{if(closed||pc!==c)return;pub('sig',{g:pcGen,desc:{type:c.localDescription.type,sdp:c.localDescription.sdp}},fSid)})).catch(()=>{})};
- const onTxt=txt=>{if(closed)return;let e;try{e=JSON.parse(txt)}catch(x){return}if(!e||!e._s||e._s===mySid)return;if(e.to&&e.to!==mySid)return;if(e._s!==peerSid){peerSid=e._s;seenSeq=0;iceRet=0;closePC();pub('hi',1,peerSid);if(mySid<peerSid)startOffer(peerSid)}if(typeof e._q==='number'){if(e._q<=seenSeq)return;seenSeq=e._q}const k=e._k;if(k==='pg'){pub('po',e.d,e._s);return}if(k==='po'){if(e.d===wPg&&wPgAt){const d=Date.now()-wPgAt;wPgAt=0;if(d>=0&&d<10000)rtt=rtt?Math.round(rtt*.6+d*.4):d}return}if(k==='sig'&&e.d&&e.d.desc){if(e.d.desc.type==='offer'&&mySid>e._s){if(!pc||pcGen!==e.d.g)handleOffer(e.d,e._s)}else if(e.d.desc.type==='answer'&&mySid<e._s&&pc&&pcGen===e.d.g&&!remSet){const c=pc;c.setRemoteDescription(e.d.desc).then(()=>{if(closed||pc!==c)return;remSet=true;pendIce.splice(0).forEach(x=>c.addIceCandidate(x).catch(()=>{}))}).catch(()=>{})}return}if(k==='ice'&&e.d&&e.d.c&&pc&&pcGen===e.d.g){if(remSet)pc.addIceCandidate(e.d.c).catch(()=>{});else pendIce.push(e.d.c);return}if(k==='rel'&&e.d)deliver(e.d);else if(k==='fast'&&e.d&&!p2pFast)deliver(e.d)};
+ const onTxt=txt=>{if(closed)return;let e;try{e=JSON.parse(txt)}catch(x){return}if(!e||!e._s||e._s===mySid)return;if(e.to&&e.to!==mySid)return;if(e._s!==peerSid){peerSid=e._s;seenMax=0;seenSet.clear();iceRet=0;closePC();pub('hi',1,peerSid);if(mySid<peerSid)startOffer(peerSid)}if(typeof e._q==='number'){if(e._q<=seenMax-250||seenSet.has(e._q))return;seenSet.add(e._q);if(e._q>seenMax)seenMax=e._q;if(seenSet.size>320)seenSet.forEach(v=>{if(v<=seenMax-250)seenSet.delete(v)})}const k=e._k;if(k==='pg'){pub('po',e.d,e._s);return}if(k==='po'){if(e.d===wPg&&wPgAt){const d=Date.now()-wPgAt;wPgAt=0;if(d>=0&&d<10000)rtt=rtt?Math.round(rtt*.6+d*.4):d}return}if(k==='sig'&&e.d&&e.d.desc){if(e.d.desc.type==='offer'&&mySid>e._s){if(!pc||pcGen!==e.d.g)handleOffer(e.d,e._s)}else if(e.d.desc.type==='answer'&&mySid<e._s&&pc&&pcGen===e.d.g&&!remSet){const c=pc;c.setRemoteDescription(e.d.desc).then(()=>{if(closed||pc!==c)return;remSet=true;pendIce.splice(0).forEach(x=>c.addIceCandidate(x).catch(()=>{}))}).catch(()=>{})}return}if(k==='ice'&&e.d&&e.d.c&&pc&&pcGen===e.d.g){if(remSet)pc.addIceCandidate(e.d.c).catch(()=>{});else pendIce.push(e.d.c);return}if(k==='rel'&&e.d)deliver(e.d);else if(k==='fast'&&e.d&&!p2pFast)deliver(e.d)};
  BROKERS.forEach(url=>{const s={ws:null,ready:false,buf:new Uint8Array(0),reTm:0};socks.push(s);const dial=()=>{if(closed)return;try{const ws=new WebSocket(url,['mqtt']);ws.binaryType='arraybuffer';s.ws=ws;s.ready=false;s.buf=new Uint8Array(0);ws.onopen=()=>{if(closed){try{ws.close()}catch(x){}return}try{ws.send(mConn('pp_'+mySid.slice(0,8)+Math.random().toString(36).slice(2,6)))}catch(x){}};ws.onmessage=ev=>{if(closed)return;const ch_=new Uint8Array(ev.data);s.buf=s.buf.length?mCat([s.buf,ch_]):ch_;let off=0;while(off<s.buf.length){const st=off,b0=s.buf[off++],tp=b0>>4;let rem=0,mul=1,b=0,inc=false;do{if(off>=s.buf.length){inc=true;break}b=s.buf[off++];rem+=(b&127)*mul;mul*=128}while(b&128);if(inc||off+rem>s.buf.length){off=st;break}const end=off+rem;if(tp===2)try{ws.send(mSub(1,topic))}catch(x){}else if(tp===9){s.ready=true;pub('hi',1)}else if(tp===3){let p=off;const tl=(s.buf[p]<<8)|s.buf[p+1];p+=2+tl;if((b0>>1)&3)p+=2;if(p<=end)onTxt(TD.decode(s.buf.subarray(p,end)))}off=end}s.buf=off?s.buf.subarray(off):s.buf};ws.onclose=ws.onerror=()=>{s.ready=false;if(!closed){clearTimeout(s.reTm);s.reTm=setTimeout(dial,3000)}}}catch(x){if(!closed){clearTimeout(s.reTm);s.reTm=setTimeout(dial,4000)}}};dial()});
  const hiIv=setInterval(()=>{if(!closed&&!peerSid)pub('hi',1)},1200),pingIv=setInterval(sendPing,2500),wsPingIv=setInterval(()=>{if(closed)return;const p=new Uint8Array([0xC0,0x00]);socks.forEach(s=>{if(s.ready&&s.ws.readyState===1)try{s.ws.send(p)}catch(x){}})},25000);
  return{
   send:o=>{if(closed)return;const isL=o&&o.ph==='leave';if(p2pRel&&dcRel&&dcRel.readyState==='open'){try{dcRel.send(JSON.stringify(o));if(!isL)return}catch(x){p2pRel=false}}pub('rel',o)},
   sendFast:o=>{if(closed)return;if(p2pFast&&dcFast&&dcFast.readyState==='open'){if(dcFast.bufferedAmount<16384){try{dcFast.send(JSON.stringify(o));return}catch(x){p2pFast=false}}else return}const n=Date.now();if(n-lastFastAt<50)return;lastFastAt=n;pub('fast',o)},
   isP2P:()=>!!(p2pRel&&p2pFast),
-  stats:()=>({mode:(p2pRel&&p2pFast)?'p2p':(peerSid?'relay':'wait'),rtt,p2p:!!(p2pRel&&p2pFast),ice:pc?pc.iceConnectionState:'none'}),
+  stats:()=>({mode:(p2pRel&&p2pFast)?'p2p':(peerSid?'relay':'wait'),rtt,p2p:!!(p2pRel&&p2pFast),ice:pc?pc.iceConnectionState:'none',up:socks.some(s=>s.ready)}),
   close:wL=>{if(closed)return;closed=true;clearInterval(hiIv);clearInterval(pingIv);clearInterval(wsPingIv);clearTimeout(retryTm);if(wL){const lv=typeof wL==='object'?wL:{ph:'leave'};if(p2pRel&&dcRel&&dcRel.readyState==='open')try{dcRel.send(JSON.stringify(lv))}catch(x){}const pkt=mPub(topic,JSON.stringify({_s:mySid,_q:++wsSeq,_k:'rel',d:lv}));socks.forEach(s=>{if(s.ready&&s.ws.readyState===1)try{s.ws.send(pkt)}catch(x){}});setTimeout(()=>{closePC();socks.forEach(s=>{clearTimeout(s.reTm);try{s.ws&&s.ws.close()}catch(x){}})},160)}else{closePC();socks.forEach(s=>{clearTimeout(s.reTm);try{s.ws&&s.ws.close()}catch(x){}})}}
  };
 }
 
-/* ---------- boot (ZERO Google sign-in required!) ---------- */
+/* ---------- boot (works with Google friends, offline Play Hub friends, AND Room Codes!) ---------- */
 function resolveRoomKey(f){
  if(f.room)return'code_'+String(f.room).toUpperCase().replace(/[^A-Z0-9]/g,'');
  if(f.k&&String(f.k).indexOf('room:')===0)return'code_'+String(f.k).slice(5).toUpperCase().replace(/[^A-Z0-9]/g,'');
- let myId='';try{myId=LS.getItem('ph_myid')||(window.parent!==window&&window.parent.PH&&window.parent.PH.S&&window.parent.PH.S.me&&window.parent.PH.S.me.id)||''}catch(e){}
- let fid=f.id||'';
- if(!fid){try{const list=JSON.parse(LS.getItem('ph_friends')||'[]');const m=list.find(x=>x&&(x.id===f.k||x.uid===f.k||(f.name&&x.name===f.name)));if(m&&m.id){fid=m.id;f.id=fid;SLX()&&SLX().set('friend',f)}}catch(e){}}
- if(!fid)fid=f.uid||f.k||'';
+ let myFuid='',myId='',list=[];
+ try{myFuid=LS.getItem('ph_uid')||(window.parent!==window&&window.parent.PH&&window.parent.PH.rt&&window.parent.PH.rt.fuid&&window.parent.PH.rt.fuid())||''}catch(e){}
+ try{myId=LS.getItem('ph_myid')||(window.parent!==window&&window.parent.PH&&window.parent.PH.S&&window.parent.PH.S.me&&window.parent.PH.S.me.id)||''}catch(e){}
+ try{const a=JSON.parse(LS.getItem('ph_friends')||'[]');if(Array.isArray(a))list=a}catch(e){}
+ let fuid=f.uid||'',fid=f.id||'';
+ const m=list.find(x=>x&&((fuid&&x.uid===fuid)||(fid&&x.id===fid)||x.uid===f.k||x.id===f.k||(f.name&&x.name===f.name)));
+ if(m){
+  let chg=false;
+  if(!fuid&&m.uid){fuid=m.uid;f.uid=fuid;chg=true}
+  if(!fid&&m.id){fid=m.id;f.id=fid;chg=true}
+  if(chg)SLX()&&SLX().set('friend',f);
+ }
+ if(!fuid&&/^[\w-]{20,}$/.test(String(f.k||'')))fuid=String(f.k);
+ if(/^[\w-]{20,}$/.test(myFuid)&&/^[\w-]{20,}$/.test(fuid))return'gpair_'+[myFuid,fuid].sort().join('_');
+ if(!fid)fid=fuid||f.k||'';
  if(myId&&fid)return'pair_'+[myId,fid].sort().join('_');
  return'pair_'+String(fid||'room');
 }
@@ -6565,9 +6605,15 @@ async function boot(){
  peer={sid:'',last:0,ak:0,merged:false,peerMerged:false,av:null,ht:-1,lastSnap:null,rx:0};
  snapBuf=[];lastSnapAt=0;seq=0;evq=[];C.live=false;reconn=false;
  sid=Math.random().toString(36).slice(2,10);
- const roomKey=resolveRoomKey(fr);
  const roomCode=fr.room||(fr.k&&String(fr.k).indexOf('room:')===0?String(fr.k).slice(5):'');
- showOv(roomCode?T('ממתינים לחבר עם הקוד:','Waiting for friend with code:'):T('ממתינים ל','Waiting for ')+(fr.name||'')+'…',{code:roomCode,sub:roomCode?T('שלחו את הקוד לחבר — הוא/היא בוחרים "רב משתתפים" ← "הצטרפות עם קוד חדר".','Send this code to your friend — they tap Multiplayer → Join with Room Code.'):T('החבר צריך לפתוח את אותה שמירה משותפת (בלי שום התחברות!).','Your friend just needs to open the same multiplayer save (no sign-in needed!).')});
+ const baseSub=roomCode?T('שלחו את הקוד לחבר — הוא/היא בוחרים "רב משתתפים" ← "הצטרפות עם קוד חדר".','Send this code to your friend — they tap Multiplayer → Join with Room Code.'):T('החבר צריך לפתוח את אותה שמירה משותפת עם השם שלך (בלי קוד!).','Your friend just opens their multiplayer save with you (no Room Code needed!).');
+ showOv(roomCode?T('ממתינים לחבר עם הקוד:','Waiting for friend with code:'):T('ממתינים ל','Waiting for ')+(fr.name||'')+'…',{code:roomCode,sub:baseSub});
+ /* If this is a Google friend save and auth is still booting, wait up to 1.5s for ph_uid */
+ if(!roomCode&&!LS.getItem('ph_uid')&&(fr.uid||/^[\w-]{20,}$/.test(String(fr.k||'')))){
+  try{const pPH=window.parent!==window&&window.parent.PH;if(pPH&&pPH.authReady)await Promise.race([pPH.authReady,sleep(1500)])}catch(e){}
+  if(!C.on)return;
+ }
+ const roomKey=resolveRoomKey(fr);
  let pRt=null;try{pRt=window.parent!==window&&window.parent.PH&&window.parent.PH.rt}catch(e){}
  if(pRt&&pRt.openRoom)ch=pRt.openRoom(roomKey,onMsg,e=>{if(!C.live)showOv(T('שגיאת חיבור: ','Connection error: ')+e,{code:roomCode,retry:true})});
  else if(pRt&&pRt.v===2&&pRt.ok&&pRt.ok())ch=pRt.open(fr.uid||fr.k||roomKey,onMsg,e=>{if(!C.live)showOv(T('שגיאת חיבור: ','Connection error: ')+e,{code:roomCode,retry:true})});
@@ -6578,6 +6624,10 @@ async function boot(){
  tm=setInterval(()=>{
   if(!ch)return;
   if(!C.live){
+   if(ov&&ch.stats){
+    const st=ch.stats(),sEl=ov.querySelector('#co_s');
+    if(sEl)sEl.textContent=baseSub+' · '+(st.up?T('🟢 מחובר לשרת','🟢 Server ready'):T('🟡 מתחבר לשרת…','🟡 Connecting to server…'));
+   }
    if(!peer.sid)sendRel({ph:'co_hi',sid,av:me,nm:myName()});
    else if(!peer.peerMerged)sendRel({ph:'co_sync',sid,to:peer.sid,av:me,nm:myName(),ack:peer.merged?1:0,full:fullDoc(),held:held.slice()});
    else if(!peer.merged)sendRel({ph:'co_hi',sid,av:me,nm:myName()});
