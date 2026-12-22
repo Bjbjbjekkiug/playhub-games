@@ -1,16 +1,4 @@
 {
  "v": 1,
- "games": [
-  {
-   "id": "0ar5c4feuctt",
-   "name": "The Last Tap",
-   "emoji": "🫂",
-   "color": "#3b6cff",
-   "v": 2,
-   "reward": "Limited gift",
-   "nogift": true,
-   "photo": "",
-   "url": "https://yanshooof.github.io/the-last-tap/"
-  }
- ]
+ "games": []
 }
