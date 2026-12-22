@@ -6,11 +6,11 @@
    "name": "The Last Tap",
    "emoji": "🫂",
    "color": "#3b6cff",
-   "soon": true,
+   "v": 2,
    "reward": "Limited gift",
    "nogift": true,
-   "date": "2027-01-01",
-   "photo": ""
+   "photo": "",
+   "url": "https://yanshooof.github.io/the-last-tap/"
   }
  ]
 }
