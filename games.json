@@ -1,4 +1,16 @@
 {
  "v": 1,
- "games": []
+ "games": [
+  {
+   "id": "0ar5c4feuctt",
+   "name": "The Last Tap",
+   "emoji": "🫂",
+   "color": "#3b6cff",
+   "soon": true,
+   "reward": "Limited gift",
+   "nogift": true,
+   "date": "2027-01-01",
+   "photo": ""
+  }
+ ]
 }
